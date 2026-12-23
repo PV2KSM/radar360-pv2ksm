@@ -6,6 +6,6 @@ void wifiOpen();
 void wifiClose();
 void wifiWork();
 void wifiDraw();
-bool wifiShortPress();     // alterna lista/canais
+bool wifiToggle();      // alterna lista/canais
 void wifiScroll(int d);    // rola a lista (▲▼)
 bool wifiAnimated();       // true enquanto varre (para redesenhar o "procurando")

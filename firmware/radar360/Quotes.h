@@ -6,6 +6,7 @@ void quotesBegin();
 void quotesWork();          // tarefa de rede
 void quotesOpen();
 void quotesClose();
+void quotesLongPress();   // grafico <-> lista
 void quotesDraw();
 bool quotesTick();          // troca de item no rodizio (true = redesenhar)
 const char *quotesStatus();

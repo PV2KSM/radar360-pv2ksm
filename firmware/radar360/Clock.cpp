@@ -1,12 +1,14 @@
 #include "Clock.h"
 #include "Lang.h"
 #include "Gfx.h"
+#include "Units.h"
 #include "Config.h"
 #include "Feat.h"
 #include "Net.h"
 #include "Sky.h"
 #include "Weather.h"
 #include "Pack.h"
+#include "Moon.h"
 #include <time.h>
 #include <math.h>
 
@@ -14,7 +16,8 @@ static const char *const WEEKDAYS[3][7] = {
   {"Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"},
   {"domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"},
   {"domingo","lunes","martes","miércoles","jueves","viernes","sábado"}};
-static const char *const WD3[] = {"DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"};
+static const char *const WD3S[3][7] = {{"SUN","MON","TUE","WED","THU","FRI","SAT"},{"DOM","SEG","TER","QUA","QUI","SEX","SÁB"},{"DOM","LUN","MAR","MIÉ","JUE","VIE","SÁB"}};
+#define WD3 WD3S[uiLang]
 static const char *const wd3[3][7] = {
   {"Sun","Mon","Tue","Wed","Thu","Fri","Sat"},
   {"dom","seg","ter","qua","qui","sex","sáb"},
@@ -23,13 +26,14 @@ static const char *const MONTHS[3][12] = {
   {"January","February","March","April","May","June","July","August","September","October","November","December"},
   {"janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"},
   {"enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"}};
-static const char *const MON3[] = {"JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"};
+static const char *const MON3S[3][12] = {{"JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"},{"JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"},{"ENE","FEB","MAR","ABR","MAY","JUN","JUL","AGO","SEP","OCT","NOV","DIC"}};
+#define MON3 MON3S[uiLang]
 static const char *const mon3[3][12] = {
   {"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"},
   {"jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"},
   {"ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"}};
-static const char *const STYLE_NAMES[] = {"Realista", "Clássico", "Anel 24 h", "Minimal", "Cockpit", "Simples",
-  "Art Déco", "Relógio de bolso", "Rádio valvulado", "Relógio de bordo", "Altímetro", "Horizonte artificial", "Bússola HSI"};
+static const char *const STYLE_NAMES[] = {"Céu", "Clássico", "Anel 24 h", "Minimal", "Cockpit", "Simples",
+  "Art Déco", "Relógio de bolso", "Rádio valvulado", "Relógio de bordo", "Altímetro", "Horizonte artificial", "Bússola HSI", "Cronógrafo", "Natal"};
 
 const char *clockStyleName(uint8_t s) { return s < CLK_COUNT ? STYLE_NAMES[s] : "?"; }
 
@@ -64,29 +68,135 @@ static void netBadge(int y, uint32_t col)
   gfxTextShadow(netApActive() ? T("Setup mode","Modo configuração","Modo configuración") : T("No network","Sem rede","Sin red"), CX, y, FontSmall, col);
 }
 
-// ---- Realista ----
+static void longDate(char *b, size_t n, const Now &w)
+{
+  if(!w.valid) strlcpy(b, T("Waiting for time…","Aguardando a hora…","Esperando la hora…"), n);
+  else if(uiLang == LANG_EN) snprintf(b, n, "%s, %s %d", WEEKDAYS[0][w.t.tm_wday], MONTHS[0][w.t.tm_mon], w.t.tm_mday);
+  else snprintf(b, n, "%s, %d de %s", WEEKDAYS[uiLang][w.t.tm_wday], w.t.tm_mday, MONTHS[uiLang][w.t.tm_mon]);
+}
+
+// ---- Ceu: foto do tempo e da hora de agora ----
 static void drawReal(const Now &n)
 {
-  skyDraw(true);
+  skyDraw(true, SKY_CLOCK);
   char b[64];
-  netBadge(56, 0xFFD65Au);
-  if(n.valid) snprintf(b, sizeof(b), T("%s, %d %s","%s, %d de %s","%s, %d de %s"), WEEKDAYS[uiLang][n.t.tm_wday], n.t.tm_mday, MONTHS[uiLang][n.t.tm_mon]);
-  else strlcpy(b, "Aguardando a hora…", sizeof(b));
-  gfxTextShadow(b, CX, 86, FontSmall, 0xF2F5F8u);
+  const int on = n.valid && cfg.showSeconds ? n.t.tm_sec : -1;
+  for(int i = 0; i < 60; i++) gfxTick(CX, CY, i % 5 ? 170 : 166, 175, i * 6, i % 5 ? 1.2f : 2.2f, 0xFFFFFFu, i <= on ? 240 : 88);
+  if(netConnected()) longDate(b, sizeof(b), n);
+  else strlcpy(b, netApActive() ? T("Setup mode","Modo configuração","Modo configuración") : T("No network","Sem rede","Sin red"), sizeof(b));
+  gfxTextShadowFit(b, CX, 84, 250, FontSmall, netConnected() ? 0xFFFFFFu : 0xFFD65Au);
   if(n.valid) snprintf(b, sizeof(b), "%02d:%02d", n.t.tm_hour, n.t.tm_min); else strlcpy(b, "--:--", sizeof(b));
   gfxTextShadow(b, CX, 150, FxClockXL, 0xFFFFFFu);
-  if(cfg.showSeconds && n.valid)
+  if(!n.wx) return;
+  snprintf(b, sizeof(b), "%d°", uT(n.w.temp));
+  gfxTextShadow(b, CX + 4, 270, FxR40, 0xFFFFFFu);
+  char t1[40], t2[48];
+  if(!weatherAlert(t1, sizeof(t1), t2, sizeof(t2))) strlcpy(t1, weatherConditionShort(n.w.code), sizeof(t1));
+  gfxTextShadowFit(t1, CX, 308, 220, FontSmall, 0xFFFFFFu);
+}
+
+// ---- Cronografo: submostradores com umidade e temperatura ----
+static void drawChrono(const Now &n)
+{
+  const float HX = 104.4f, HY = 180, TX = 180, TY = 255.6f;
+  const uint32_t INK = 0xE8EEF6u;
+  const bool f = feat.uTemp == 1;
+  const int hum = n.wx ? n.w.hum : -1, temp = n.wx ? uT(n.w.temp) : -999;
+  uint32_t k = gfxHash(gfxHash(gfxHash(gfxHash(gfxHash(gfxHash(1, "crono"), hum), temp), f), n.valid ? n.t.tm_mday : 0), uiLang);
+  k = gfxHash(k, netConnected());
+  if(!gfxLayer(k))
   {
-    gfxArc(CX, CY, 171, 174, 0, 359.99f, 0xFFFFFFu, 40);
-    if(n.t.tm_sec) gfxArc(CX, CY, 171, 174, 0, n.t.tm_sec * 6, 0xFFFFFFu, 190);
+    if(!gfxImage("dial_chrono"))
+    {
+      gfxGradientV(0x14304Cu, 0x0E2338u, 0x0A1828u);
+      for(int i = 0; i < 60; i++) gfxTick(CX, CY, i % 5 ? 164 : 140, 170, i * 6, i % 5 ? 1.2f : 4, INK);
+      for(const auto &o : {HX, TX}) { const float y = o == HX ? HY : TY; gfxDot(o, y, 46, 0x07111Cu); for(int i = 0; i <= 20; i++) gfxTick(o, y, 37, i % 5 ? 40 : 43, -135 + i * 13.5f, 1.2f, INK); }
+      canvas.fillRect(280, 168, 40, 24, 0xD8D8D4u);
+    }
+    char b[24]; float x, y;
+    for(int i = 0; i < 5; i++)
+    {
+      snprintf(b, sizeof(b), "%d", i * 25); gfxPt(HX, HY, 27.5f, -135 + i * 67.5f, x, y); gfxText(b, lroundf(x), lroundf(y), FxR11, INK);
+      snprintf(b, sizeof(b), "%d", f ? 20 + i * 25 : -10 + i * 15); gfxPt(TX, TY, 27.5f, -135 + i * 67.5f, x, y); gfxText(b, lroundf(x), lroundf(y), FxR11, INK);
+    }
+    gfxText("%", HX, HY + 33, FxR11, INK);
+    gfxText(uTsym(), TX, TY + 33, FxR11, INK);
+    if(n.valid) { snprintf(b, sizeof(b), "%d", n.t.tm_mday); gfxText(b, 300, 180, FontSmall, 0x14171Bu); }
+    if(!netConnected()) gfxText(T("no network","sem rede","sin red"), CX, 130, FxR11, 0xFFD65Au);
+    if(hum >= 0) gfxNeedle(HX, HY, -135 + constrain(hum, 0, 100) * 2.7f, 35, 9, 2.6f, 0xF0F3F7u);
+    if(temp > -999) gfxNeedle(TX, TY, -135 + constrain((temp - (f ? 20.0f : -10.0f)) / (f ? 100 : 60), 0.0f, 1.0f) * 270, 35, 9, 2.6f, 0xF0F3F7u);
+    gfxDot(HX, HY, 3.6f, 0xDFE4EAu); gfxDot(TX, TY, 3.6f, 0xDFE4EAu);
+    gfxLayerSave(k);
   }
-  if(n.wx)
+  if(!n.valid) return;
+  // segundos em 5 batidas por segundo, como um relogio mecanico
+  static int lastSec = -1; static uint32_t secAt = 0;
+  if(n.t.tm_sec != lastSec) { lastSec = n.t.tm_sec; secAt = millis(); }
+  const float s = n.t.tm_sec + min(4, (int)((millis() - secAt) / 200)) / 5.0f, m = n.t.tm_min + s / 60, h = n.t.tm_hour % 12 + m / 60;
+  gfxHand(h * 30, 92, 20, 12);
+  gfxHand(m * 6, 143, 22, 9.5f);
+  if(cfg.showSeconds)
   {
-    snprintf(b, sizeof(b), "%d° · %s", (int)lroundf(n.w.temp), weatherConditionShort(n.w.code));
-    gfxTextShadow(b, CX, 216, FontBody, 0xFFFFFFu);
-    char t1[40], t2[48];
-    if(weatherAlert(t1, sizeof(t1), t2, sizeof(t2))) gfxTextShadow(t1, CX, 243, FontSmall, 0xBFD8FFu);
-    else { snprintf(b, sizeof(b), T("Max %d°  ·  Min %d°","Máx %d°  ·  Mín %d°","Máx %d°  ·  Mín %d°"), (int)lroundf(n.w.tmax), (int)lroundf(n.w.tmin)); gfxTextShadow(b, CX, 243, FontSmall, 0xE6ECF2u); }
+    gfxNeedle(CX, CY, s * 6, 158, 36, 1.9f, 0xE8542Fu, 100);
+    gfxTick(CX, CY, -38, -20, s * 6, 4.6f, 0xE8542Fu);
+    gfxDot(CX, CY, 6, 0xE8542Fu);
+  }
+  gfxDot(CX, CY, 2.8f, 0xF3F5F8u);
+}
+
+// ---- Natal: vila com neve caindo, treno e a Lua de verdade ----
+static float rnd01(uint32_t i) { i = (i ^ 61) ^ (i >> 16); i *= 9; i ^= i >> 4; i *= 0x27D4EB2Du; i ^= i >> 15; return (i & 0xFFFF) / 65535.0f; }
+
+static void drawXmas(const Now &n)
+{
+  const uint32_t ms = millis();
+  char b[64];
+  uint32_t k = gfxHash(gfxHash(gfxHash(gfxHash(1, "natal"), n.valid ? n.t.tm_yday * 1440 + n.t.tm_hour * 60 + n.t.tm_min : -1), uiLang), netConnected());
+  if(!gfxLayer(k))
+  {
+    gfxPhoto("bg_xmas", 0x0A1230u, 0x20305Cu, 0xB8C4DCu);
+    gfxGlow(252, 48, 60, 0xC9D8FFu, (uint8_t)(10 + skyMoonIllum() * 80));
+    moonDisc(252, 48, 19, skyMoonAge(), true);
+    gfxShade(228, LCD_H, 0x04070Bu, 0, 165);
+    if(n.valid) snprintf(b, sizeof(b), "%02d:%02d", n.t.tm_hour, n.t.tm_min); else strlcpy(b, "--:--", sizeof(b));
+    gfxTextShadow(b, CX, 278, FxClockL, 0xFFFFFFu);
+    if(!netConnected()) strlcpy(b, T("No network","Sem rede","Sin red"), sizeof(b));
+    else if(uiLang == LANG_EN) snprintf(b, sizeof(b), "%s, %s %d", wd3[0][n.t.tm_wday], MONTHS[0][n.t.tm_mon], n.t.tm_mday);
+    else snprintf(b, sizeof(b), "%s, %d de %s", wd3[uiLang][n.t.tm_wday], n.t.tm_mday, MONTHS[uiLang][n.t.tm_mon]);
+    gfxTextShadowFit(b, CX, 325, 190, FxR15, 0xFFFFFFu);
+    gfxLayerSave(k);
+  }
+  // treno: cruza o ceu a cada 30 s; as arvores (mais escuras que o ceu) ficam na frente
+  const float u = (ms % 30000) / 22000.0f;
+  if(u < 1)
+  {
+    size_t len = 0; const uint8_t *sl = packFind("sleigh", &len);
+    const int W = 96, H = 34, x0 = -W + (int)(u * (LCD_W + W)), y0 = 44 - (int)(sinf(u * PI) * 22);
+    if(sl && len == (size_t)W * H * 2)
+    {
+      sl += (size_t)((ms / 110) & 3) * (W * H / 2);
+      uint16_t *buf = (uint16_t *)canvas.getBuffer();
+      for(int y = 0; y < H; y++)
+        for(int x = 0; x < W; x++)
+        {
+          const int px = x0 + x, py = y0 + y; if((unsigned)px >= LCD_W || (unsigned)py >= LCD_H) continue;
+          const uint8_t v = sl[(y * W + x) >> 1], a = ((x & 1) ? (v & 15) : (v >> 4)) * 17; if(!a) continue;
+          uint16_t &p = buf[py * LCD_W + px]; p = gfxBlend(p, 0xDCE4F6u, (uint8_t)((a * 215) >> 8));
+        }
+    }
+  }
+  static const int16_t CH[][2] = {{122, 142}, {198, 108}, {270, 134}};
+  for(int j = 0; j < 3; j++)
+    for(int i = 0; i < 5; i++)
+    {
+      const float f = fmodf(ms / 6500.0f + i / 5.0f + j * 0.3f, 1.0f);
+      gfxGlow(CH[j][0] + f * 14 + sinf(f * 6 + i) * 3, CH[j][1] - f * 50, 6 + f * 12, 0xE4EAF4u, (uint8_t)(sinf(f * PI) * 62));
+    }
+  for(int i = 0; i < 80; i++)
+  {
+    const float z = rnd01(i + 2), v = 0.010f + z * 0.022f;
+    const float x = fmodf(rnd01(i + 900) * 380 + sinf(ms / (1700.0f + i * 20) + i) * 12 + ms * 0.004f, 380) - 10, y = fmodf(rnd01(i + 400) * 380 + ms * v, 380) - 10;
+    gfxDot(x, y, z < 0.85f ? 0.7f + z * 1.1f : 2.6f, 0xFFFFFFu, z < 0.85f ? 200 : 90);
   }
 }
 
@@ -124,7 +234,7 @@ static void drawClassic(const Now &n)
   if(n.wx)
   {
     weatherIcon(CX, 258, 30, n.w.code, n.w.day, 0x0A0A20u);
-    snprintf(b, sizeof(b), "%d°", (int)lroundf(n.w.temp));
+    snprintf(b, sizeof(b), "%d°", uT(n.w.temp));
     gfxText(b, CX + 2, 287, FxCinzel20, 0xF6F3FFu);
   }
   netBadge(126, 0xFFD65Au);
@@ -188,16 +298,16 @@ static void drawRing(const Now &n)
     if(hiH >= 0)
     {
       struct tm t; localtime_r(&hs[hiH].t, &t);
-      snprintf(b, sizeof(b), T("%d° · max %d° at %dh","%d° · máx %d° às %dh","%d° · máx %d° a las %dh"), (int)lroundf(n.w.temp), (int)lroundf(hi), t.tm_hour);
+      snprintf(b, sizeof(b), T("%d° · max %d° at %dh","%d° · máx %d° às %dh","%d° · máx %d° a las %dh"), uT(n.w.temp), uT(hi), t.tm_hour);
     }
-    else snprintf(b, sizeof(b), "%d°", (int)lroundf(n.w.temp));
+    else snprintf(b, sizeof(b), "%d°", uT(n.w.temp));
     gfxTextFit(b, CX, 210, 230, FontBody, tempColor(n.w.temp));
     int r0 = -1, r1 = -1;
     for(int i = 0; i < nh && i < 16; i++) if(hs[i].prob >= 50) { if(r0 < 0) r0 = i; r1 = i; }
     if(r0 >= 0)
     {
       struct tm a, z; localtime_r(&hs[r0].t, &a); time_t te = hs[r1].t + 3600; localtime_r(&te, &z);
-      snprintf(b, sizeof(b), "chuva %dh–%dh", a.tm_hour, z.tm_hour);
+      snprintf(b, sizeof(b), T("rain %dh–%dh","chuva %dh–%dh","lluvia %dh–%dh"), a.tm_hour, z.tm_hour);
       gfxText(b, CX, 236, FontSmall, 0x5AA9FFu);
     }
     else gfxText(weatherConditionShort(n.w.code), CX, 236, FontSmall, C_MUTED);
@@ -217,7 +327,7 @@ static void drawMinimal(const Now &n)
   if(n.wx)
   {
     weatherIcon(262, 104, 58, n.w.code, n.w.day, 0x101820u);
-    snprintf(b, sizeof(b), "%d°", (int)lroundf(n.w.temp));
+    snprintf(b, sizeof(b), "%d°", uT(n.w.temp));
     gfxText(b, 262, 170, FontTitle, 0xFFFFFFu);
     gfxTextFit(weatherConditionShort(n.w.code), 262, 198, 124, FontSmall, 0xB8C8D4u);
   }
@@ -228,7 +338,7 @@ static void drawMinimal(const Now &n)
   }
   if(n.wx)
   {
-    snprintf(b, sizeof(b), "↑ %d°   ↓ %d°   %d%% chuva", (int)lroundf(n.w.tmax), (int)lroundf(n.w.tmin), n.w.rainProb);
+    snprintf(b, sizeof(b), T("↑ %d°   ↓ %d°   %d%% rain","↑ %d°   ↓ %d°   %d%% chuva","↑ %d°   ↓ %d°   %d%% lluvia"), uT(n.w.tmax), uT(n.w.tmin), n.w.rainProb);
     gfxTextFit(b, CX, 290, 250, FontSmall, 0xB8C8D4u);
   }
   netBadge(52, C_WARN);
@@ -261,8 +371,8 @@ static void drawCockpit(const Now &n)
   box(CX, 104, "UTC", b, 0x3FD0FFu);
   if(n.wx)
   {
-    snprintf(b, sizeof(b), "%+d°", (int)lroundf(n.w.temp)); box(118, 216, "OAT", b, 0xFFB020u);
-    snprintf(b, sizeof(b), "%03d/%02d", ((n.w.windDir + 5) / 10 * 10) % 360, (int)lroundf(n.w.wind / 1.852f)); box(242, 216, "VENTO", b, 0x6CFF8Au);
+    snprintf(b, sizeof(b), "%+d°", uT(n.w.temp)); box(118, 216, "OAT", b, 0xFFB020u);
+    snprintf(b, sizeof(b), "%03d/%02d", ((n.w.windDir + 5) / 10 * 10) % 360, (int)lroundf(n.w.wind / 1.852f)); box(242, 216, T("WIND","VENTO","VIENTO"), b, 0x6CFF8Au);
     snprintf(b, sizeof(b), "%d", (int)lroundf(n.w.pressure)); box(CX, 262, "QNH", b, 0xF2F2EEu);
   }
   netBadge(140, 0xFFB020u);
@@ -289,7 +399,7 @@ static void drawPocket(const Now &n)
   if(!gfxImage("dial_pocket")) canvas.fillScreen(0xF1E6CCu);
   const uint32_t INK = 0x2A2218u, STEEL = 0x22408Au;
   char b[48];
-  if(n.wx) { snprintf(b, sizeof(b), "%d° · %s", (int)lroundf(n.w.temp), weatherConditionShort(n.w.code)); for(char *p = b; *p; p++) if(*p >= 'A' && *p <= 'Z') *p += 32; gfxTextFit(b, CX, 140, 160, FxFellIt18, 0x6B5530u); }
+  if(n.wx) { snprintf(b, sizeof(b), "%d° · %s", uT(n.w.temp), weatherConditionShort(n.w.code)); for(char *p = b; *p; p++) if(*p >= 'A' && *p <= 'Z') *p += 32; gfxTextFit(b, CX, 140, 160, FxFellIt18, 0x6B5530u); }
   netBadge(160, 0xA0522Du);
   if(!n.valid) return;
   const float s = n.t.tm_sec, m = n.t.tm_min + s / 60.0f, h = (n.t.tm_hour % 12) + m / 60.0f;
@@ -305,9 +415,8 @@ static void drawPocket(const Now &n)
 static void drawAltimeter(const Now &n)
 {
   if(!gfxImage("dial_alt")) canvas.fillScreen(0x08090Au);
-  static const char *const MON[] = {"JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"};
   char b[16];
-  if(n.valid) { snprintf(b, sizeof(b), "%02d %s", n.t.tm_mday, MON[n.t.tm_mon]); gfxText(b, 241, 180, FxMono14, 0xE8E4D0u); }
+  if(n.valid) { snprintf(b, sizeof(b), "%02d %s", n.t.tm_mday, MON3[n.t.tm_mon]); gfxText(b, 241, 180, FxMono14, 0xE8E4D0u); }
   netBadge(140, 0xFFB020u);
   if(!n.valid) return;
   const float s = n.t.tm_sec, m = n.t.tm_min + s / 60.0f, h = (n.t.tm_hour % 12) + m / 60.0f;
@@ -363,7 +472,7 @@ static void drawAttitude(const Now &n)
   gfxText(b, CX, 127, FxMono30, 0xFFFFFFu);
   if(n.wx)
   {
-    snprintf(b, sizeof(b), "%d° · VENTO %03d/%02d", (int)lroundf(n.w.temp), ((n.w.windDir + 5) / 10 * 10) % 360, (int)lroundf(n.w.wind / 1.852f));
+    snprintf(b, sizeof(b), T("%d° · WIND %03d/%02d","%d° · VENTO %03d/%02d","%d° · VIENTO %03d/%02d"), uT(n.w.temp), ((n.w.windDir + 5) / 10 * 10) % 360, (int)lroundf(n.w.wind / 1.852f));
     gfxTextShadow(b, CX, 252, FxMono14, 0xFFFFFFu);
   }
   netBadge(280, 0xFFB020u);
@@ -411,7 +520,7 @@ static void drawSimple(const Now &n)
   gfxText(buf, CX, 158, FontClock, C_TEXT);
   if(n.valid)
   {
-    if(n.wx) snprintf(buf, sizeof(buf), "%s  ·  %d°", WEEKDAYS[uiLang][n.t.tm_wday], (int)lroundf(n.w.temp));
+    if(n.wx) snprintf(buf, sizeof(buf), "%s  ·  %d°", WEEKDAYS[uiLang][n.t.tm_wday], uT(n.w.temp));
     else strlcpy(buf, WEEKDAYS[uiLang][n.t.tm_wday], sizeof(buf));
     gfxText(buf, CX, 238, FontBody, C_MUTED);
     snprintf(buf, sizeof(buf), T("%d %s","%d de %s","%d de %s"), n.t.tm_mday, MONTHS[uiLang][n.t.tm_mon]);
@@ -434,6 +543,8 @@ void clockDraw()
     case CLK_ALTIMETER: drawAltimeter(n); break;
     case CLK_ATTITUDE: drawAttitude(n); break;
     case CLK_HSI: drawHsi(n); break;
+    case CLK_CHRONO: drawChrono(n); break;
+    case CLK_XMAS: drawXmas(n); break;
     default: drawReal(n); break;
   }
 }
@@ -443,6 +554,8 @@ uint32_t clockFrameMs()
   switch(feat.cStyle)
   {
     case CLK_REAL: return skyFrameMs();
+    case CLK_CHRONO: return cfg.showSeconds ? 200 : 0;
+    case CLK_XMAS: return 60;        // neve
     case CLK_ATTITUDE: return 80;    // horizonte balancando
     case CLK_HSI: return 250;        // rosa girando com os segundos
     default: return 0;

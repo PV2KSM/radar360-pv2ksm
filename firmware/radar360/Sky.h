@@ -10,10 +10,10 @@ enum SkyScene : uint8_t
 };
 
 uint8_t skyScene();
-void skyDraw(bool animate = true);   // fundo inteiro no canvas
+enum SkyLook : uint8_t { SKY_CLOCK, SKY_NOW, SKY_BLUR, SKY_PLAIN };   // onde o texto vai ficar: ajusta o escurecido
+void skyDraw(bool animate = true, SkyLook look = SKY_CLOCK);   // fundo inteiro no canvas
 uint32_t skyFrameMs();               // 0 = parado; senao intervalo sugerido entre quadros
 const char *skySceneName(uint8_t s);
-float skyMoonAge();
-                  // dias desde a lua nova
+float skyMoonAge();                  // dias desde a lua nova
 float skyMoonAlt(time_t t);          // altura da lua (graus) no local configurado
 float skyMoonIllum();                // fracao iluminada (0..1)

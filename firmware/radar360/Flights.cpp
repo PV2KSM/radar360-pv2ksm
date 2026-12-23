@@ -10,6 +10,7 @@
 #include "Crash.h"
 #include "Pack.h"
 #include <math.h>
+#include <sys/time.h>
 
 #define MAX_PLANES 40
 static const int R_PX = 160;   // raio do radar na tela
@@ -39,20 +40,21 @@ static Plane planes[MAX_PLANES];
 static int planeCount = 0;
 static uint32_t lastFetch = 0;
 static time_t dataTime = 0;
-static char status[64] = "Aguardando dados…";
+static char status[64] = "Waiting for data…";
 
 static uint16_t *mapImg = nullptr;     // 360x360 pronto
 static volatile bool mapReady = false;
 static uint32_t mapGen = 0;            // featGen usado no mapa atual
 static volatile uint8_t mapView = VIEW_DARK;   // estilo (ja resolvido) do mapa atual
 static uint32_t mapTryAt = 0;
+static uint32_t mapStamp = 0;          // muda quando a imagem do mapa muda (camada parada)
 
 static bool inDetail = false;
 static char selHex[8] = "";
 static volatile bool opened = false;
 
 // Rota (adsbdb)
-struct Route { char call[10]; char from[8], to[8], fromCity[28], toCity[28], airline[32]; bool ok; uint32_t at; };
+struct Route { char call[10]; char from[8], to[8], fromCity[28], toCity[28], airline[32]; float fLat, fLon, tLat, tLon; bool ok, pos; uint32_t at; };
 static Route routes[8];
 static int routeNext = 0;
 static char routeWanted[10] = "";
@@ -159,11 +161,12 @@ static void fmtDist(char *b, size_t n, float km)
   const float v = feat.fDistU == 0 ? km / 1.852f : feat.fDistU == 2 ? km / 1.609344f : km;
   const char *u = feat.fDistU == 0 ? "nm" : feat.fDistU == 2 ? "mi" : "km";
   snprintf(b, n, v < 10 ? "%.1f %s" : "%.0f %s", v, u);
+  if(uiLang != LANG_EN) for(char *c = b; *c; c++) if(*c == '.') *c = ',';
 }
 static const char *compass(float deg)
 {
-  static const char *const N[] = {"N", "NE", "L", "SE", "S", "SO", "O", "NO"};
-  return N[((int)lroundf(deg / 45.0f)) & 7];
+  static const char *const N[3][8] = {{"N", "NE", "E", "SE", "S", "SW", "W", "NW"}, {"N", "NE", "L", "SE", "S", "SO", "O", "NO"}, {"N", "NE", "E", "SE", "S", "SO", "O", "NO"}};
+  return N[uiLang][((int)lroundf(deg / 45.0f)) & 7];
 }
 
 // ---- Geometria ----
@@ -331,6 +334,9 @@ static void fetchRoute(const char *call)
         strlcpy(r.toCity, fr["destination"]["municipality"] | "", sizeof(r.toCity));
         strlcpy(r.airline, fr["airline"]["name"] | "", sizeof(r.airline));
         r.ok = r.from[0] && r.to[0];
+        r.pos = fr["origin"]["latitude"].is<float>() && fr["destination"]["latitude"].is<float>();
+        r.fLat = fr["origin"]["latitude"] | 0.0f; r.fLon = fr["origin"]["longitude"] | 0.0f;
+        r.tLat = fr["destination"]["latitude"] | 0.0f; r.tLon = fr["destination"]["longitude"] | 0.0f;
       }
     }
   }
@@ -352,7 +358,7 @@ static void buildMap()
   // 1) Cache da imagem final no flash: mesmo local/zoom/estilo -> carrega na hora, sem baixar nada
   if(mapBaseLoad(cLat, cLon, mpp, style, view, mapImg))
   {
-    mapView = view; mapReady = true; mapGen = gen;
+    mapView = view; mapReady = true; mapStamp++; mapGen = gen;
     lock(); status[0] = 0; unlock();
     return;
   }
@@ -366,7 +372,7 @@ static void buildMap()
     if(featMapNeedsDim(view)) mapTint(mapImg, 90, 0x00140Fu);
     else if(view == VIEW_BRIGHT) mapTint(mapImg, 200, 0);
     mapView = view;
-    mapReady = true;
+    mapReady = true; mapStamp++;
     mapGen = gen;
     mapBaseSave(cLat, cLon, mpp, style, view, mapImg);   // guarda p/ abrir instantaneo na proxima vez
   }
@@ -387,7 +393,7 @@ void flightsSimMap(const uint16_t *img, uint8_t view)
   memcpy(mapImg, img, LCD_W * LCD_H * 2);
   if(featMapNeedsDim(view)) mapTint(mapImg, 90, 0x00140Fu);
   else if(view == VIEW_BRIGHT) mapTint(mapImg, 200, 0);
-  mapView = view; mapReady = true; mapGen = featGen; mapTryAt = millis() + 600000;
+  mapView = view; mapReady = true; mapStamp++; mapGen = featGen; mapTryAt = millis() + 600000;
 }
 #endif
 
@@ -426,7 +432,8 @@ void flightsWork()
 
 void flightsOpen() { opened = true; if(!lastFetch) strlcpy(status, netConnected() ? T("Searching planes…","Buscando aviões…","Buscando aviones…") : T("No internet","Sem internet","Sin internet"), sizeof(status)); }
 void flightsClose() { inDetail = false; }
-bool flightsAnimated() { return !inDetail && feat.fSweep; }
+bool flightsAnimated() { return !inDetail && (feat.fLook == 0 || feat.fSweep); }
+uint32_t flightsFrameMs() { return feat.fLook == 0 ? 200 : 40; }   // painel: avioes andam devagar; sonar: varredura
 bool flightsInDetail() { return inDetail; }
 int flightsCount() { return planeCount; }
 const char *flightsStatus() { return status; }
@@ -577,7 +584,7 @@ static void drawRadar()
     }
     const float x = CX + cosf(a) * r, y = CY + sinf(a) * r;
     const bool sel = !strcmp(p.hex, selHex);
-    const uint32_t col = feat.fColorBy == 2 ? feat.fColor
+    const uint32_t col = feat.fColorBy == 3 && p.alt >= 0 ? (bright ? 0x101A20u : 0xFFFFFFu) : feat.fColorBy == 2 ? feat.fColor
                        : feat.fColorBy == 1 && p.cat >= 0 && p.alt >= 0 ? (bright ? CAT_COL_BRIGHT[p.cat] : CAT_COL[p.cat]) : colA;
     if(feat.fVectors && p.gs > 30)
     {
@@ -684,11 +691,11 @@ static void drawDetail()
   else gfxText(r.call[0] ? T("Unknown route","Rota desconhecida","Ruta desconocida") : T("Finding route…","Buscando rota…","Buscando ruta…"), CX, 228, FontSmall, C_MUTED);
 
   struct Cell { const char *label; char value[24]; uint32_t col; } cells[5];
-  cells[0].label = "Altitude"; fmtAlt(cells[0].value, sizeof(cells[0].value), p.alt); cells[0].col = altColor(p.alt);
-  cells[1].label = "Velocidade"; fmtSpeed(cells[1].value, sizeof(cells[1].value), p.gs); cells[1].col = C_TEXT;
-  cells[2].label = "Distância"; fmtDist(cells[2].value, sizeof(cells[2].value), p.distKm); cells[2].col = C_TEXT;
-  cells[3].label = "Rumo"; snprintf(cells[3].value, sizeof(cells[3].value), "%d° %s", (int)lroundf(p.track), compass(p.track)); cells[3].col = C_TEXT;
-  cells[4].label = p.reg[0] ? "Matrícula" : "Vertical";
+  cells[0].label = T("Altitude","Altitude","Altitud"); fmtAlt(cells[0].value, sizeof(cells[0].value), p.alt); cells[0].col = altColor(p.alt);
+  cells[1].label = T("Speed","Velocidade","Velocidad"); fmtSpeed(cells[1].value, sizeof(cells[1].value), p.gs); cells[1].col = C_TEXT;
+  cells[2].label = T("Distance","Distância","Distancia"); fmtDist(cells[2].value, sizeof(cells[2].value), p.distKm); cells[2].col = C_TEXT;
+  cells[3].label = T("Heading","Rumo","Rumbo"); snprintf(cells[3].value, sizeof(cells[3].value), "%d° %s", (int)lroundf(p.track), compass(p.track)); cells[3].col = C_TEXT;
+  cells[4].label = p.reg[0] ? T("Registration","Matrícula","Matrícula") : "Vertical";
   if(p.reg[0]) strlcpy(cells[4].value, p.reg, sizeof(cells[4].value));
   else if(abs(p.vrate) < 200) strlcpy(cells[4].value, T("level","nivelado","nivelado"), sizeof(cells[4].value));
   else snprintf(cells[4].value, sizeof(cells[4].value), "%s %d fpm", p.vrate > 0 ? "↑" : "↓", abs(p.vrate));
@@ -706,11 +713,204 @@ static void drawDetail()
     gfxText(cells[k].label, x, 306, FontSmall, C_MUTED);
     gfxTextFit(cells[k].value, x, 326, 100, FontBody, cells[k].col);
   }
-  snprintf(b, sizeof(b), "%d de %d", i + 1, count);
+  snprintf(b, sizeof(b), T("%d of %d","%d de %d","%d de %d"), i + 1, count);
   gfxText(b, CX, 348, FontSmall, C_MUTED);
+}
+
+// ================= Painel de voo: mapa de verdade, bussola fina na borda e a leitura do aviao em destaque =================
+static const uint32_t AMBER = 0xFFC061u;
+static const float HUD_R = 148;   // borda util do mapa (dentro da bussola)
+
+static void hudBase(bool haveMap, bool bright)
+{
+  uint32_t k = gfxHash(gfxHash(gfxHash(gfxHash(1, "voos"), (int)mapStamp), haveMap), feat.fRadiusKm);
+  k = gfxHash(gfxHash(gfxHash(gfxHash(k, feat.fDistU), feat.fRings), uiLang), bright);
+  if(gfxLayer(k)) return;
+  if(haveMap) memcpy(canvas.getBuffer(), mapImg, LCD_W * LCD_H * 2); else canvas.fillScreen(0x0B1218u);
+  gfxArc(CX, CY, 152, 182, 0, 360, 0x070B0Fu, 212);
+  gfxArc(CX, CY, 151.5f, 152.5f, 0, 360, 0xC8D6DEu, 150);
+  for(int i = 0; i < 72; i++) gfxTick(CX, CY, 153, i % 6 ? (i & 1 ? 157 : 159) : 162, i * 5, i % 6 ? 0.9f : 1.6f, 0xD2DEE6u, i % 6 ? 190 : 240);
+  const char *card[4] = {"N", T("E","L","E"), "S", T("W","O","O")};
+  for(int i = 0; i < 12; i++)
+  {
+    char b[4]; snprintf(b, sizeof(b), "%d", i * 3);
+    gfxRimText(i % 3 ? b : card[i / 3], 170, i * 30 + 0.01f, i % 3 ? FxR11 : FxR15, i % 3 ? 0xC4D0D7u : 0xFFFFFFu);
+  }
+  if(feat.fRings)
+    for(int q = 1; q <= 2; q++)
+    {
+      const float r = R_PX * q / 3.0f;
+      gfxArc(CX, CY, r - 0.5f, r + 0.5f, 0, 360, bright ? 0x1C2A33u : 0xC8D6DEu, 105);
+      char b[16]; fmtDist(b, sizeof(b), feat.fRadiusKm * q / 3.0f);
+      gfxRimText(b, r + 9, 0.01f, FxR11, bright ? 0x101A20u : 0xDBE5EAu);
+    }
+  // faixa escura para a leitura de baixo
+  uint16_t *buf = (uint16_t *)canvas.getBuffer();
+  for(int y = 238; y < 326; y++)
+  {
+    const int hw = (int)sqrtf(max(0.0f, 151.0f * 151 - (y - CY) * (y - CY)));
+    const float t = 1 - fabsf(y - 284) / 46.0f; if(t <= 0) continue;
+    for(int x = CX - hw; x < CX + hw; x++) { uint16_t &p = buf[y * LCD_W + x]; p = gfxBlend(p, 0x05090Du, (uint8_t)(min(1.0f, t * 1.7f) * 214)); }
+  }
+  gfxLayerSave(k);
+}
+
+static void drawHud()
+{
+  const bool haveMap = feat.fStyle != VIEW_PLAIN && mapReady && mapImg;
+  const bool bright = haveMap && mapView == VIEW_BRIGHT;
+  hudBase(haveMap, bright);
+  const float kmPerPx = feat.fRadiusKm / (float)R_PX;
+  static const float SIZE_K[] = {0.75f, 0.9f, 1.15f, 1.4f};
+  const int sz = feat.fSize <= 3 ? feat.fSize : 1; const float k = SIZE_K[sz];
+  const uint8_t *lf = sz <= 1 ? FxR11 : FxR15;
+  const uint32_t ink = bright ? 0x101A20u : 0xF2F5F7u;
+  gfxDot(CX, CY, 3, ink); gfxArc(CX, CY, 6.4f, 7.6f, 0, 360, ink, 230);
+
+  lock();
+  // destaque: roda entre os avioes visiveis, 6 s cada
+  static uint32_t selAt = 0;
+  int sel = indexOfSel(), vis = 0;
+  auto inView = [&](const Plane &p) { return p.distKm / kmPerPx <= HUD_R; };
+  for(int i = 0; i < planeCount; i++) vis += inView(planes[i]);
+  if(planeCount && (sel < 0 || !inView(planes[sel]) || millis() - selAt > 6000))
+  {
+    for(int q = 1; q <= planeCount; q++) { const int i = (max(sel, -1) + q) % planeCount; if(!vis || inView(planes[i])) { sel = i; break; } }
+    if(sel < 0) sel = 0;
+    strlcpy(selHex, planes[sel].hex, sizeof(selHex)); selAt = millis();
+  }
+  struct Box { int x0, y0, x1, y1; } boxes[MAX_PLANES * 2 + 2]; int nb = 0;
+  struct timeval tv; gettimeofday(&tv, nullptr);
+#ifdef R360_SIM
+  tv.tv_sec = time(nullptr); tv.tv_usec = 0;
+#endif
+  const double now = tv.tv_sec + tv.tv_usec / 1e6;
+  auto place = [&](const Plane &p, float &x, float &y, float &ta) {   // anda sozinho entre uma consulta e outra (rumo e velocidade do proprio aviao)
+    const float adv = p.alt < 0 ? 0 : constrain((float)(now - p.posAt), 0.0f, 30.0f) * p.gs * 1.852f / 3600.0f / kmPerPx;
+    ta = p.track * DEG_TO_RAD; gfxPt(CX, CY, p.distKm / kmPerPx, p.brg, x, y); x += sinf(ta) * adv; y -= cosf(ta) * adv;
+  };
+  for(int i = 0; i < planeCount; i++)   // os rotulos nao cobrem nenhum aviao
+  {
+    float x, y, ta; place(planes[i], x, y, ta); const int r = i == sel ? (int)(20 * k) : (int)(9 * k);
+    boxes[nb++] = {(int)x - r, (int)y - r, (int)x + r, (int)y + r};
+  }
+  for(int o = 0; o <= planeCount; o++)   // o destaque primeiro na disputa de lugar dos rotulos e por ultimo no desenho
+  {
+    const bool last = o == planeCount; if(!last && o == sel) continue;
+    if(last && sel < 0) break;
+    const Plane &p = planes[last ? sel : o];
+    float x, y, ta; place(p, x, y, ta);
+    const float rr = sqrtf((x - CX) * (x - CX) + (y - CY) * (y - CY));
+    const uint32_t col = last ? (bright ? 0xD06A00u : AMBER) : p.alt < 0 ? 0x9AA5A3u : feat.fColorBy == 3 ? ink : feat.fColorBy == 2 ? feat.fColor
+                       : feat.fColorBy == 1 && p.cat >= 0 ? (bright ? CAT_COL_BRIGHT[p.cat] : CAT_COL[p.cat]) : bright ? altColorBright(p.alt) : altColor(p.alt);
+    if(last)
+    {
+      // marcador do rumo na bussola
+      const float br = atan2f(x - CX, CY - y) * RAD_TO_DEG;
+      float m[3][2]; gfxPt(CX, CY, 151, br, m[0][0], m[0][1]); gfxPt(CX, CY, 163, br - 3.4f, m[1][0], m[1][1]); gfxPt(CX, CY, 163, br + 3.4f, m[2][0], m[2][1]);
+      gfxPoly(m, 3, AMBER);
+    }
+    if(rr > HUD_R - 6) { if(!last) { float ex, ey; gfxPt(CX, CY, 148, atan2f(x - CX, CY - y) * RAD_TO_DEG, ex, ey); gfxDot(ex, ey, 2, col); } continue; }
+    if(feat.fVectors && p.gs > 30) for(int t = 0; t < 6; t++) gfxSeg(x - sinf(ta) * (8 + t * 6), y + cosf(ta) * (8 + t * 6), x - sinf(ta) * (14 + t * 6), y + cosf(ta) * (14 + t * 6), 0.7f, 0.7f, col, (uint8_t)((last ? 190 : 110) * (6 - t) / 6));   // rastro
+    const uint8_t *sil = feat.fIcon == 0 ? packSil30(p.cat, (int)lroundf(p.track / 10.0f)) : nullptr;
+    const int px = (int)lroundf(30 * k * (last ? 1.15f : 1));
+    if(sil)
+    {
+      if(!bright) gfxMaskScaled(sil, 30, 30, x + 1, y + 3, px, 0x000000u, 150);
+      gfxMaskScaled(sil, 30, 30, x, y, px, col);
+    }
+    else planeShape(x, y, p.track, col, 8 * k);
+    if(last) { gfxArc(x, y, 18.4f * k, 19.6f * k, 0, 360, col, 235); continue; }
+    if(!feat.fCallsign && !feat.fAltitude && !feat.fType) continue;
+    char l[24] = "";
+    if(feat.fCallsign) strlcpy(l, p.call[0] ? p.call : p.hex, sizeof(l));
+    else if(feat.fType) strlcpy(l, p.type, sizeof(l));
+    else fmtAlt(l, sizeof(l), p.alt);
+    if(!l[0]) continue;
+    const int w = gfxTextWidth(l, lf), h = canvas.fontHeight(), off = (int)(14 * k) + 2;
+    const int ly = lroundf(y) - h / 2;
+    const float lim = sqrtf(max(0.0f, 146.0f * 146 - (fabsf(y - CY) + h / 2) * (fabsf(y - CY) + h / 2)));
+    int lx = x + off; if(lx + w > CX + lim) lx = x - off - w;
+    auto bad = [&]() {
+      if(lx < CX - lim || lx + w > CX + lim || ly + h > 250) return true;   // nunca por cima da leitura de baixo
+      for(int q = 0; q < nb; q++) if(lx < boxes[q].x1 + 2 && lx + w > boxes[q].x0 - 2 && ly < boxes[q].y1 && ly + h > boxes[q].y0) return true;
+      return false;
+    };
+    bool clash = bad();
+    if(clash) { lx = lx > x ? (int)x - off - w : (int)x + off; clash = bad(); }   // tenta do outro lado
+    if(feat.fRings && abs(lx + w / 2 - CX) < w / 2 + 20) for(int q = 1; q <= 2; q++) { const int ry = CY - R_PX * q / 3 - 9; if(ly < ry + 8 && ly + h > ry - 8) clash = true; }
+    if(clash) continue;
+    boxes[nb++] = {lx, ly, lx + w, ly + h};
+    gfxTextShadow(l, lx, lroundf(y), lf, ink, middle_left, bright ? 0xF2F5F7u : 0x05080Cu);
+  }
+  Plane p; const bool have = sel >= 0 && sel < planeCount; if(have) p = planes[sel];
+  const int count = planeCount; char st[64]; strlcpy(st, status, sizeof(st));
+  unlock();
+
+  char b[64], a1[20], a2[20];
+  const char *label = nullptr; double dl, dn; featFlightsCenter(dl, dn, &label);
+  if(st[0]) gfxTextShadowFit(st, CX, 282, 200, FxR15, 0xFFD65Au);
+  else if(have)
+  {
+    gfxTextShadow(p.call[0] ? p.call : p.hex, CX, 270, FontBody, AMBER);
+    fmtAlt(a1, sizeof(a1), p.alt); fmtDist(a2, sizeof(a2), p.distKm);
+    snprintf(b, sizeof(b), "%s · %s", a1, a2);
+    gfxTextShadowFit(b, CX, 293, 186, FxR15, 0xFFFFFFu);
+  }
+  else gfxTextShadow(T("No planes nearby","Nenhum avião por perto","Ningún avión cerca"), CX, 282, FxR15, 0xFFFFFFu);
+  if(haveMap) { const char *at = mapAttribution(featMapStyle(mapView)); if(at && at[0]) gfxTextShadowFit(at, CX, 313, 120, FxR11, 0x9AA6B0u); }
+  else if(count > 1) { snprintf(b, sizeof(b), T("%d planes","%d aviões","%d aviones"), count); gfxTextShadow(b, CX, 313, FxR11, 0x9AA6B0u); }
+}
+
+static void drawTicket()
+{
+  lock();
+  int i = indexOfSel();
+  if(i < 0 && planeCount) { i = 0; strlcpy(selHex, planes[0].hex, sizeof(selHex)); }
+  if(i < 0) { unlock(); inDetail = false; return; }
+  const Plane p = planes[i];
+  Route r; memset(&r, 0, sizeof(r)); for(const auto &x : routes) if(!strcmp(x.call, p.call)) r = x;
+  unlock();
+  uint32_t k = gfxHash(1, "ficha");
+  if(!gfxLayer(k)) { gfxPhoto("sky_cloudy_day", 0x5C6E84u, 0x8496AAu, 0xC3CDD7u); gfxShade(0, 251, 0x04070Bu, 95, 226); gfxShade(251, LCD_H, 0x04070Bu, 226, 226); gfxLayerSave(k); }
+  char b[72], v[24];
+  gfxTextShadowFit(p.call[0] ? p.call : p.hex, CX, 64, 200, FontTitle, 0xFFFFFFu);
+  gfxTextShadowFit(p.type[0] ? typeName(p.type) : T("Unknown model","Modelo desconhecido","Modelo desconocido"), CX, 92, 258, FontSmall, 0xDCE3EAu);
+  // rota: arco com o aviao no ponto em que ele esta de verdade
+  auto Q = [](float f, float &x, float &y) { x = 86 + 188 * f; y = 170 - 4 * f * (1 - f) * 34; };
+  float prog = -1;
+  if(r.ok && r.pos)
+  {
+    float d0, d1, bb; distBrg(r.fLat, r.fLon, p.lat, p.lon, d0, bb); distBrg(p.lat, p.lon, r.tLat, r.tLon, d1, bb);
+    if(d0 + d1 > 1) prog = constrain(d0 / (d0 + d1), 0.02f, 0.98f);
+  }
+  float x0, y0, x1, y1; Q(0, x0, y0);
+  for(int q = 1; q <= 30; q++) { Q(q / 30.0f, x1, y1); const bool done = q / 30.0f <= prog; gfxSeg(x0, y0, x1, y1, done ? 1.3f : 0.7f, done ? 1.3f : 0.7f, done ? AMBER : 0xFFFFFFu, done ? 255 : 110); x0 = x1; y0 = y1; }
+  if(prog >= 0)
+  {
+    float px, py, qx, qy; Q(prog, px, py); Q(min(1.0f, prog + 0.02f), qx, qy);
+    const uint8_t *big = packSil150(p.cat >= 0 && p.cat <= 6 ? p.cat : CAT_NARROW);
+    const int deg = (int)lroundf(atan2f(qx - px, py - qy) * RAD_TO_DEG / 10); const uint8_t *sil = packSil30(p.cat >= 0 ? p.cat : CAT_NARROW, (deg + 36) % 36); (void)big;
+    if(sil) { gfxMaskScaled(sil, 30, 30, px + 1, py + 3, 34, 0x000000u, 150); gfxMaskScaled(sil, 30, 30, px, py, 34, 0xFFFFFFu); }
+    else gfxDot(px, py, 5, 0xFFFFFFu);
+  }
+  if(r.ok) { gfxTextShadow(r.from, 82, 191, FontBody, 0xFFFFFFu); gfxTextShadow(r.to, 278, 191, FontBody, 0xFFFFFFu); if(r.airline[0]) gfxTextFit(r.airline, CX, 191, 126, FxR15, 0xC2CCD6u); }
+  else gfxTextFit(r.call[0] ? T("route unknown","rota desconhecida","ruta desconocida") : T("finding route…","buscando rota…","buscando ruta…"), CX, 191, 200, FxR15, 0xC2CCD6u);
+  static const int16_t HW[4] = {134, 128, 114, 92};
+  const char *lb[4] = {T("Altitude","Altitude","Altitud"), T("Speed","Velocidade","Velocidad"), T("Distance","Distância","Distancia"), T("Heading","Rumo","Rumbo")};
+  for(int q = 0; q < 4; q++)
+  {
+    const int y = 225 + q * 28;
+    if(q == 0) fmtAlt(v, sizeof(v), p.alt); else if(q == 1) fmtSpeed(v, sizeof(v), p.gs); else if(q == 2) fmtDist(v, sizeof(v), p.distKm); else snprintf(v, sizeof(v), "%d° %s", (int)lroundf(p.track), compass(p.track));
+    gfxRule(CX, y - 14, HW[q], 50);
+    gfxText(lb[q], CX - HW[q], y, FontSmall, 0xBFC9D3u, middle_left);
+    gfxTextFit(v, CX + HW[q], y, 130, FontSmall, 0xFFFFFFu, middle_right);
+  }
+  (void)b;
 }
 
 void flightsDraw()
 {
+  if(feat.fLook == 0) { if(inDetail) drawTicket(); if(!inDetail) drawHud(); return; }
   if(inDetail) drawDetail(); else drawRadar();
 }

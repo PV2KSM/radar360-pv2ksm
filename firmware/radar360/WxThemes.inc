@@ -61,7 +61,7 @@ static void drawHoursSky(const WxNow &n, const WxHour *hs, int nh)
     const int cx = X0 + (int)(colW * (k + 0.5f));
     struct tm t; localtime_r(&h.t, &t);
     weatherIcon(cx, 128, 30, h.code, h.day, 0x3A4A6Au);
-    snprintf(b, sizeof(b), "%d°", (int)lroundf(h.temp));
+    snprintf(b, sizeof(b), "%d°", uT(h.temp));
     gfxTextShadow(b, cx, 178, FontBody, 0xFFFFFFu, middle_center, 0x000000);
     if(h.prob >= 20)
     {
@@ -78,7 +78,7 @@ static void drawHoursSky(const WxNow &n, const WxHour *hs, int nh)
   if(first >= 0) { struct tm t; localtime_r(&hs[first].t, &t); snprintf(b, sizeof(b), T("Rain from %dh","Chuva a partir das %dh","Lluvia desde las %dh"), t.tm_hour); }
   else strlcpy(b, T("No rain in sight","Sem chuva à vista","Sin lluvia a la vista"), sizeof(b));
   gfxTextFit(b, CX, 288, 220, FontSmall, first >= 0 ? 0x6EC1FFu : 0xC9D2FFu);
-  snprintf(b, sizeof(b), "Agora %d° · %s", (int)lroundf(n.temp), weatherConditionShort(n.code));
+  snprintf(b, sizeof(b), T("Now %d° · %s","Agora %d° · %s","Ahora %d° · %s"), uT(n.temp), weatherConditionShort(n.code));
   gfxTextFit(b, CX, 314, 200, FxInter13, 0x8890B8u);
 }
 
@@ -92,10 +92,10 @@ static void drawHoursCards(const WxNow &n, const WxHour *hs, int nh)
   snprintf(b, sizeof(b), "%dh", t.tm_hour);
   gfxTextSpaced(b, CX, 50, FxOsw14, 0xA9C4BEu, 2);
   weatherIcon(CX, 96, 60, f.code, f.day, 0x0A1A18u);
-  snprintf(b, sizeof(b), "%d°", (int)lroundf(f.temp));
+  snprintf(b, sizeof(b), "%d°", uT(f.temp));
   gfxText(b, CX + 6, 162, FxClockL, heatCol(f.temp));
   if(f.prob >= 10 || f.mm >= 0.1f) snprintf(b, sizeof(b), T("%d%% rain · %.1f mm","%d%% de chuva · %.1f mm","%d%% de lluvia · %.1f mm"), f.prob, f.mm);
-  else snprintf(b, sizeof(b), "%s · sem chuva", weatherConditionShort(f.code));
+  else snprintf(b, sizeof(b), T("%s · dry","%s · sem chuva","%s · sin lluvia"), weatherConditionShort(f.code));
   gfxTextFit(b, CX, 210, 230, FxInter13, f.prob >= 50 ? 0x6EC1FFu : 0xC8D6D2u);
   // 4 cartoes: de 2 em 2 horas depois do destaque
   const int CW = 60, CH = 64, GAP = 6, Y = 232;
@@ -112,11 +112,11 @@ static void drawHoursCards(const WxNow &n, const WxHour *hs, int nh)
     snprintf(b, sizeof(b), "%dh", tt.tm_hour);
     gfxText(b, x + CW / 2, Y + dy + 12, FxInter13, 0x8FB0A8u);
     weatherIcon(x + CW / 2, Y + dy + 31, 22, h.code, h.day, 0x13252Au);
-    snprintf(b, sizeof(b), "%d°", (int)lroundf(h.temp));
+    snprintf(b, sizeof(b), "%d°", uT(h.temp));
     gfxText(b, x + CW / 2, Y + dy + 52, FontSmall, heatCol(h.temp));
     if(h.prob >= 30) canvas.fillSmoothCircle(x + CW - 9, Y + dy + 9, 3, 0x6EC1FFu);
   }
-  snprintf(b, sizeof(b), "Agora %d° · %s", (int)lroundf(n.temp), weatherConditionShort(n.code));
+  snprintf(b, sizeof(b), T("Now %d° · %s","Agora %d° · %s","Ahora %d° · %s"), uT(n.temp), weatherConditionShort(n.code));
   gfxTextFit(b, CX, 316, 190, FxInter13, 0x6C8C86u);
 }
 
@@ -124,7 +124,7 @@ static void drawHoursCards(const WxNow &n, const WxHour *hs, int nh)
 static void drawDaysColumns(const WxDay *ds, int nd)
 {
   gfxGradientV(0x0B1E24u, 0x081A1Fu, 0x051014u);
-  gfxTextSpaced("PRÓXIMOS DIAS", CX, 50, FxOsw14, 0x9FE8D3u, 3);
+  gfxTextSpaced(T("NEXT DAYS","PRÓXIMOS DIAS","PRÓXIMOS DÍAS"), CX, 50, FxOsw14, 0x9FE8D3u, 3);
   const int N = min(nd, 5);
   float lo = 99, hi = -99;
   for(int i = 0; i < N; i++) { lo = min(lo, ds[i].tmin); hi = max(hi, ds[i].tmax); }
@@ -152,12 +152,86 @@ static void drawDaysColumns(const WxDay *ds, int nd)
       canvas.drawFastHLine(x - w, y, w * 2, c);
     }
     weatherIcon(x, 84, 30, d.code, true, 0x0B1E24u);
-    snprintf(b, sizeof(b), "%d°", (int)lroundf(d.tmax));
+    snprintf(b, sizeof(b), "%d°", uT(d.tmax));
     gfxText(b, x, (int)a - 14, FontSmall, 0xFFFFFFu);
-    snprintf(b, sizeof(b), "%d°", (int)lroundf(d.tmin));
+    snprintf(b, sizeof(b), "%d°", uT(d.tmin));
     gfxText(b, x, (int)z + 14, FxInter13, 0x9AB8C0u);
     struct tm t; gmtime_r(&d.date, &t);
     gfxText(i == 0 ? T("Today","Hoje","Hoy") : WD[uiLang][t.tm_wday], x, 278, FxInter13, i == 0 ? 0xFFFFFFu : 0xC8DDE2u);
     if(d.rainProb >= 30) { snprintf(b, sizeof(b), "%d%%", d.rainProb); gfxText(b, x, 296, FxInter13, 0x6EC1FFu); }
+  }
+}
+
+// ================= Visual realista (foto do tempo de agora, desfocada, atras dos dados) =================
+static void drawHoursPhoto(const WxHour *hs, int nh)
+{
+  skyDraw(false, SKY_BLUR);
+  const int N = min(nh, 9);
+  float lo = 99, hi = -99; for(int i = 0; i < N; i++) { lo = min(lo, hs[i].temp); hi = max(hi, hs[i].temp); }
+  if(hi - lo < 4) { const float m = (hi + lo) / 2; lo = m - 2; hi = m + 2; }
+  const float X0 = 60, X1 = 300, ST = (X1 - X0) / (N - 1), e = intro();
+  gfxText(T("Next hours","Próximas horas","Próximas horas"), CX, 56, FontSmall, 0xFFFFFFu);
+  // curva suave (Catmull-Rom) em 6 passos por hora
+  float y[9 * 6]; int ny = 0;
+  auto Y = [&](int i) { i = constrain(i, 0, N - 1); return 186 - (hs[i].temp - lo) / (hi - lo) * 62 * e; };
+  for(int i = 0; i < N - 1; i++)
+    for(int k = 0; k < 6; k++)
+    {
+      const float t = k / 6.0f, a = Y(i - 1), b = Y(i), c = Y(i + 1), d = Y(i + 2);
+      y[ny++] = 0.5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+    }
+  y[ny++] = Y(N - 1);
+  gfxGraph(y, ny, X0, X1, 226, 0xFFD9A0u, 120, 1.3f);
+  gfxRule(CX, 262, 132, 95);
+  char b[48];
+  for(int i = 0; i < N; i++)
+  {
+    const float x = X0 + i * ST;
+    const float h = hs[i].prob * 0.32f * e;
+    if(h >= 1) gfxBlendRect((int)x - 4, 262 - (int)h, 8, (int)h, 0x7DBBFFu, 225);
+    gfxDot(x, Y(i), i ? 2.4f : 4.6f, 0xFFFFFFu);
+    if(i & 1) continue;
+    snprintf(b, sizeof(b), "%d°", uT(hs[i].temp));
+    gfxTextShadow(b, lroundf(x) + 3, lroundf(Y(i)) - 19, FontSmall, 0xFFFFFFu);
+    struct tm t; localtime_r(&hs[i].t, &t);
+    if(i) snprintf(b, sizeof(b), "%dh", t.tm_hour); else strlcpy(b, T("now","agora","ahora"), sizeof(b));
+    gfxText(b, lroundf(x), 277, FxR15, 0xFFFFFFu);
+  }
+  int top = 0; for(int i = 1; i < N; i++) if(hs[i].prob > hs[top].prob) top = i;
+  if(hs[top].prob >= 40)
+  {
+    struct tm t; localtime_r(&hs[top].t, &t);
+    if(top) snprintf(b, sizeof(b), T("%d%% rain at %dh","%d%% de chuva às %dh","%d%% de lluvia a las %dh"), hs[top].prob, t.tm_hour);
+    else snprintf(b, sizeof(b), T("%d%% rain now","%d%% de chuva agora","%d%% de lluvia ahora"), hs[top].prob);
+  }
+  else strlcpy(b, T("No rain in sight","Sem chuva à vista","Sin lluvia a la vista"), sizeof(b));
+  gfxTextFit(b, CX, 312, 210, FontSmall, 0xFFFFFFu);
+}
+
+static void drawDaysPhoto(const WxDay *ds, int nd)
+{
+  skyDraw(false, SKY_BLUR);
+  const int N = min(nd, 6), step = N > 5 ? 44 : 50, y0 = CY - step * (N - 1) / 2;
+  float lo = 99, hi = -99; for(int i = 0; i < N; i++) { lo = min(lo, ds[i].tmin); hi = max(hi, ds[i].tmax); }
+  if(hi - lo < 6) hi = lo + 6;
+  char b[16];
+  for(int i = 0; i < N; i++)
+  {
+    const int y = y0 + i * step, dy = abs(y - CY) + 12, hw = min(142, (int)sqrtf(172 * 172 - dy * dy) - 4), a = CX - hw, z = CX + hw;
+    if(i) gfxRule(CX, y - step / 2, min(hw, gfxRoundHalfWidth(y - step / 2, 20)), 44);
+    struct tm t; gmtime_r(&ds[i].date, &t);
+    gfxText(i ? WD[uiLang][t.tm_wday] : T("Today","Hoje","Hoy"), a, y, FontSmall, 0xFFFFFFu, middle_left);
+    weatherIcon(a + 70, y, 27, ds[i].code, true, 0x24303Cu);
+    snprintf(b, sizeof(b), "%d°", uT(ds[i].tmax)); gfxText(b, z, y, FontSmall, 0xFFFFFFu, middle_right);
+    snprintf(b, sizeof(b), "%d°", uT(ds[i].tmin)); gfxText(b, a + 126, y, FontSmall, 0xD2DAE2u, middle_right);
+    const float x0 = a + 134, x1 = z - 44, e = constrain(intro() * 1.6f - i * 0.1f, 0.0f, 1.0f);
+    gfxSeg(x0, y, x1, y, 2, 2, 0xFFFFFFu, 50);
+    auto X = [&](float v) { return x0 + (x1 - x0) * (v - lo) / (hi - lo); };
+    const float p0 = X(ds[i].tmin), p1 = p0 + (X(ds[i].tmax) - p0) * e;
+    for(int x = (int)p0; x <= (int)p1; x++)
+    {
+      const float q = lo + (hi - lo) * (x - x0) / (x1 - x0);
+      gfxDot(x + 0.5f, y, 2, q < 18 ? mixc(0x6CC0E8u, 0xF0CF7Cu, (q - 6) / 12) : mixc(0xF0CF7Cu, 0xF0803Fu, (q - 18) / 14));
+    }
   }
 }

@@ -51,7 +51,7 @@ static std::string flightsJson(int n)
   for(int i = 0; i < n; i++)
   {
     char b[400];
-    const double lat = -23.229 + rnd(-200, 200) / 100.0, lon = -45.871 + rnd(-200, 200) / 100.0;
+    const double lat = 51.5 + rnd(-200, 200) / 100.0, lon = -0.13 + rnd(-200, 200) / 100.0;
     const char *call = (i % 7 == 0) ? "ABCDEFGHIJKLMNOP" : (i % 5 == 0) ? "" : "TAM3311 ";
     snprintf(b, sizeof(b), "{\"hex\":\"e4%04x\",\"flight\":\"%s\",\"r\":\"PR-%c%c%c\",\"t\":\"%s\",\"category\":\"%s\",\"lat\":%.5f,\"lon\":%.5f,%s\"gs\":%d,\"track\":%.1f,\"baro_rate\":%d,\"squawk\":\"7700\"}%s",
              i, call, 'A' + i % 26, 'B', 'C', T[rnd(0, 13)], C[rnd(0, 9)], lat, lon,
@@ -115,7 +115,7 @@ static void drawAll(int &count)
       else if(k % 7 == 3) overrideData["data.json"] = bad[(k / 7) % 7];
       else overrideData["data.json"] = lhmJson(k, k % 3 != 0);
       simMillis += 2001; pcWork();
-      feat.pcStyle = k % 3; feat.pcSecs = 1 + k % 7; pcDraw(); count++;
+      feat.pcStyle = k % 4; feat.pcSecs = 1 + k % 7; if(k % 5 == 0) pcLongPress(); pcDraw(); count++;
     }
     std::string deep; for(int d = 0; d < 60; d++) deep += "{\"Children\":["; deep += "{}"; for(int d = 0; d < 60; d++) deep += "]}";
     overrideData["data.json"] = deep; simMillis += 2001; pcWork(); pcDraw(); count++;
@@ -136,13 +136,13 @@ static void drawAll(int &count)
       else overrideData["json/last"] = last[k % 8];
       if(k % 5 == 4) overrideFail["json/daily"] = -1; else overrideData["json/daily"] = daily[k % 6];
       if(k % 10 == 0) { feat.qCount = k % 11; for(int i = 0; i < feat.qCount; i++) strlcpy(feat.qItems[i], codes[(i + k) % 8], 8); featGen++; }
-      feat.qStyle = k % 2; feat.qSecs = 2 + k % 5;
+      feat.qStyle = k % 3; if(k % 4 == 0) quotesLongPress(); feat.qSecs = 2 + k % 5;
       for(int w = 0; w < 3; w++) { simMillis += 61000; quotesWork(); }
       quotesTick(); quotesDraw(); count++;
     }
     overrideData.clear(); overrideFail.clear(); quotesClose(); feat.scrQuotes = false; feat.qStyle = 0;
   }
-  for(int st = 0; st < 3; st++) for(int d = 0; d < 2; d++) { feat.wHoursStyle = st; feat.wDaysStyle = d; simScreen = SCR_WX_HOURS; weatherDrawHours(); simScreen = SCR_WX_DAYS; weatherDrawDays(); count += 2; }
+  for(int st = 0; st < 4; st++) for(int d = 0; d < 3; d++) { feat.uTemp = d & 1; feat.uWind = st; uiLang = d; feat.wHoursStyle = st; feat.wDaysStyle = d; simScreen = SCR_WX_HOURS; weatherDrawHours(); simScreen = SCR_WX_DAYS; weatherDrawDays(); count += 2; }
   feat.wHoursStyle = 0; feat.wDaysStyle = 0;
   for(int st = 0; st < CLK_COUNT; st++) { feat.cStyle = st; simScreen = SCR_CLOCK; clockDraw(); count++; }
   simScreen = SCR_WX_NOW;
@@ -153,7 +153,7 @@ static void drawAll(int &count)
   for(int light = 0; light < 2; light++)
   {
     fakeRadar(light);
-    for(int st = 0; st <= 10; st++) for(int k = 0; k < 3; k++) { feat.wCardStyle = st; simMillis += 333; weatherDrawRadar(); weatherRadarLongPress(); count++; }
+    for(int st = 0; st <= 11; st++) for(int k = 0; k < 3; k++) { feat.wCardStyle = st; simMillis += 333; weatherDrawRadar(); weatherRadarLongPress(); count++; }
   }
   feat.wCardStyle = 0;
   simScreen = SCR_MOON;
@@ -197,7 +197,7 @@ static void stress()
       for(int ic = 0; ic < 2; ic++)
         for(int cb = 0; cb < 2; cb++)
         {
-          feat.fStyle = style; feat.fIcon = ic; feat.fColorBy = cb; feat.fTypes = rnd(0, 127);
+          feat.fStyle = style; feat.fIcon = ic; feat.fColorBy = cb; feat.fLook = rnd(0, 1); feat.fTypes = rnd(0, 127);
           simScreen = SCR_FLIGHTS; flightsOpen(); flightsWork(); flightsDraw(); count++;
         }
     flightsLongPress();
@@ -229,7 +229,7 @@ static void stress()
       featGen = featGen + 1; simScreen = SCR_NEWS; newsOpen(); newsWork();
       for(int k = 0; k < 6; k++)
       {
-        for(int s = 0; s < 6; s++) for(int u = 0; u < 2; u++) { feat.nStyle = s; feat.nUrgent = u; simMillis += 333; newsDraw(); count++; }
+        for(int s = 0; s < 7; s++) for(int u = 0; u < 2; u++) { feat.nStyle = s; feat.nUrgent = u; simMillis += 333; newsDraw(); count++; }
         simMillis += 60000; newsTick();
         if(k == 3) { newsLongPress(); newsDraw(); newsShortPress(); }
       }
@@ -242,7 +242,7 @@ static void stress()
     overrideData["radioid"] = "{\"results\":[{\"fname\":\"Alexander Maximilian Ferdinand Montgomery Wellington\",\"city\":\"Newcastle upon Tyne under Lyme Extra Long Name\",\"state\":\"Greater Manchester Metropolitan Area\",\"country\":\"Brazil\",\"id\":3141592}]}";
     simScreen = SCR_DMR;
     for(int k = 0; k < 4; k++) { dmrOpen(); dmrWork(); simMillis += 5000; }
-    for(int s = 0; s < 6; s++) { feat.dStyle = s; dmrDraw(); dmrLongPress(); dmrDraw(); dmrLongPress(); count += 2; }
+    for(int s = 0; s < 7; s++) { feat.dStyle = s; dmrDraw(); dmrLongPress(); dmrDraw(); dmrLongPress(); count += 2; }
   }
 
   // Horoscopo

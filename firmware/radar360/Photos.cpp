@@ -1,6 +1,7 @@
 #include "Photos.h"
 #include "Lang.h"
 #include "Gfx.h"
+#include "Units.h"
 #include "Feat.h"
 #include "Weather.h"
 #include "Net.h"
@@ -96,7 +97,8 @@ void photosLongPress()
 }
 
 // ---- Relogios sobre a foto ----
-static const char *const WD3[] = {"dom", "seg", "ter", "qua", "qui", "sex", "sáb"};
+static const char *const WD3S[3][7] = {{"Sun","Mon","Tue","Wed","Thu","Fri","Sat"},{"dom","seg","ter","qua","qui","sex","sáb"},{"dom","lun","mar","mié","jue","vie","sáb"}};
+#define WD3 WD3S[uiLang]
 
 
 // Disco de vidro: desfoque da foto calculado uma vez por foto
@@ -106,8 +108,8 @@ static void wxLine(char *b, size_t n, bool withDay, const struct tm &tm)
   float t; int code; bool day;
   if(weatherSummary(&t, &code, &day))
   {
-    if(withDay) snprintf(b, n, "%d° · %s · %s %d", (int)lroundf(t), weatherConditionShort(code), WD3[tm.tm_wday], tm.tm_mday);
-    else snprintf(b, n, "%d° · %s", (int)lroundf(t), weatherConditionShort(code));
+    if(withDay) snprintf(b, n, "%d° · %s · %s %d", uT(t), weatherConditionShort(code), WD3[tm.tm_wday], tm.tm_mday);
+    else snprintf(b, n, "%d° · %s", uT(t), weatherConditionShort(code));
   }
   else if(withDay) snprintf(b, n, "%s %d", WD3[tm.tm_wday], tm.tm_mday);
   else b[0] = 0;
@@ -121,6 +123,10 @@ static void clockOverlay(bool fadingNow)
   snprintf(hm, sizeof(hm), "%02d:%02d", tm.tm_hour, tm.tm_min);
   switch(feat.pStyle)
   {
+    case PCLK_THIN:
+      gfxShade(232, LCD_H, 0x04070Bu, 0, 165);
+      gfxTextShadow(hm, CX, 304, FxR40, 0xFFFFFFu);
+      break;
     case PCLK_FOOTER:
       gfxShadeRows(206, LCD_H, 0x000000u, 0, 175);
       gfxTextShadow(hm, CX, 268, FxClockL, 0xFFFFFFu);
@@ -171,7 +177,7 @@ static void weatherPop()
   const int w = 284, h = 66, x = CX - w / 2, y = cy - h / 2;
   gfxBlendRoundRect(x, y, w, h, 22, 0x121A26u, 200, 0xFFFFFFu, 55);
   float temp; int code = 61; bool day = true; weatherSummary(&temp, &code, &day);
-  const int ic = strstr(t1, "Trovo") ? 95 : 63;
+  const int ic = strncmp(t1, T("Storm","Trovo","Torm"), 4) == 0 ? 95 : 63;
   weatherIcon(x + 36, y + h / 2 - 2, 42, ic, day, 0x121A26u);
   gfxTextFit(t1, x + 66, y + 22, w - 78, FontBody, 0xFFFFFFu, middle_left);
   gfxTextFit(t2, x + 66, y + 46, w - 78, FontSmall, 0xB8C6D6u, middle_left);
@@ -193,7 +199,7 @@ static void overlay(bool fadingNow)
     else
     {
       gfxBlendRoundRect(CX - 70, 28, 140, 34, 17, 0x000000u, 150);
-      gfxText(paused ? "Pausado" : "Continuando", CX, 45, FontSmall, 0xFFFFFFu);
+      gfxText(paused ? T("Paused","Pausada","En pausa") : T("Playing","Continuando","Continuando"), CX, 45, FontSmall, 0xFFFFFFu);
     }
   }
 }
@@ -210,7 +216,7 @@ void photosDraw()
   }
   if(!imgA) imgA = makeSprite();
   if(!imgB) imgB = makeSprite();
-  if(!imgA || !imgB) { gfxBackground(); gfxStatusLine("Sem memória para as fotos", C_BAD); return; }
+  if(!imgA || !imgB) { gfxBackground(); gfxStatusLine(T("Not enough memory for photos","Sem memória para as fotos","Sin memoria para las fotos"), C_BAD); return; }
 
   const uint32_t now = millis();
   if(cur < 0) { cur = feat.pShuffle ? esp_random() % count : 0; load(imgA, cur); shownAt = now; }

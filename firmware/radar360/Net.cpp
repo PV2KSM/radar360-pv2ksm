@@ -1,3 +1,4 @@
+#include "Lang.h"
 #include "Net.h"
 #include "Config.h"
 #include <WiFi.h>
@@ -306,13 +307,13 @@ const char *netLastError()
   {
     case 0: return "";
     case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT: case WIFI_REASON_HANDSHAKE_TIMEOUT:
-    case WIFI_REASON_AUTH_FAIL: case WIFI_REASON_MIC_FAILURE: return "senha incorreta?";
-    case WIFI_REASON_NO_AP_FOUND: return "rede não encontrada";
-    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY: case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD: return "segurança da rede incompatível";
-    case WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD: return "sinal fraco demais";
-    case WIFI_REASON_ASSOC_FAIL: case WIFI_REASON_CONNECTION_FAIL: return "roteador recusou a conexão";
-    case WIFI_REASON_BEACON_TIMEOUT: return "sinal perdido";
-    default: return "falha na conexão";
+    case WIFI_REASON_AUTH_FAIL: case WIFI_REASON_MIC_FAILURE: return T("wrong password?","senha incorreta?","¿clave incorrecta?");
+    case WIFI_REASON_NO_AP_FOUND: return T("network not found","rede não encontrada","red no encontrada");
+    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY: case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD: return T("incompatible security","segurança da rede incompatível","seguridad incompatible");
+    case WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD: return T("signal too weak","sinal fraco demais","señal muy débil");
+    case WIFI_REASON_ASSOC_FAIL: case WIFI_REASON_CONNECTION_FAIL: return T("router refused the connection","roteador recusou a conexão","el router rechazó la conexión");
+    case WIFI_REASON_BEACON_TIMEOUT: return T("signal lost","sinal perdido","señal perdida");
+    default: return T("connection failed","falha na conexão","fallo de conexión");
   }
 }
 

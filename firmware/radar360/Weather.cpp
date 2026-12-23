@@ -1,6 +1,7 @@
 #include "Weather.h"
 #include "Lang.h"
 #include "Gfx.h"
+#include "Units.h"
 #include "Feat.h"
 #include "Http.h"
 #include "Json.h"
@@ -32,7 +33,7 @@ static bool haveWx = false;
 static time_t wxTime = 0;
 static uint32_t wxFetchAt = 0;
 static uint32_t wxGen = 0;
-static char wxStatus[64] = "Buscando o tempo…";
+static char wxStatus[64] = "";
 
 // ---- Radar de chuva (RainViewer) ----
 #define MAX_FRAMES 10
@@ -144,8 +145,8 @@ bool weatherAlert(char *title, size_t tl, char *sub, size_t sl)
     if(hs[i].code >= 95 && n.code < 95)
     {
       struct tm t; localtime_r(&hs[i].t, &t);
-      snprintf(title, tl, "Trovoadas às %dh", t.tm_hour);
-      snprintf(sub, sl, "%d%% de chance · fique atento", hs[i].prob);
+      snprintf(title, tl, T("Storms at %dh","Trovoadas às %dh","Tormentas a las %dh"), t.tm_hour);
+      snprintf(sub, sl, T("%d%% chance · stay alert","%d%% de chance · fique atento","%d%% de probabilidad · atento"), hs[i].prob);
       return true;
     }
   if(!rainy(n.code) && n.precip < 0.1f)
@@ -158,7 +159,7 @@ bool weatherAlert(char *title, size_t tl, char *sub, size_t sl)
       const int mins = max(5, (int)((at - now) / 60));
       float tot = 0; for(int k = i; k < nq; k++) tot += q[k];
       snprintf(title, tl, mins <= 10 ? T("Rain coming","Chuva chegando","Lluvia llegando") : T("Rain in %d min","Chuva em %d min","Lluvia en %d min"), (mins + 4) / 5 * 5);
-      snprintf(sub, sl, "Feche as janelas · %.0f mm", max(1.0f, tot));
+      snprintf(sub, sl, T("Close the windows · %.0f mm","Feche as janelas · %.0f mm","Cierra las ventanas · %.0f mm"), max(1.0f, tot));
       return true;
     }
     for(int i = 1; i < nh && i < 3; i++)
@@ -166,7 +167,7 @@ bool weatherAlert(char *title, size_t tl, char *sub, size_t sl)
       {
         struct tm t; localtime_r(&hs[i].t, &t);
         snprintf(title, tl, T("Rain at %dh","Chuva às %dh","Lluvia a las %dh"), t.tm_hour);
-        snprintf(sub, sl, "%d%% de chance", hs[i].prob);
+        snprintf(sub, sl, T("%d%% chance","%d%% de chance","%d%% de probabilidad"), hs[i].prob);
         return true;
       }
   }
@@ -178,8 +179,8 @@ bool weatherAlert(char *title, size_t tl, char *sub, size_t sl)
       const time_t at = q0 + i * 900;
       if(at < now || at > now + 7200 || q[i] >= 0.1f) continue;
       struct tm t; localtime_r(&at, &t);
-      strlcpy(title, "Chovendo agora", tl);
-      snprintf(sub, sl, "Deve parar por volta de %02d:%02d", t.tm_hour, t.tm_min);
+      strlcpy(title, T("Raining now","Chovendo agora","Lloviendo ahora"), tl);
+      snprintf(sub, sl, T("Should stop around %02d:%02d","Deve parar por volta de %02d:%02d","Parará hacia las %02d:%02d"), t.tm_hour, t.tm_min);
       return true;
     }
   }
@@ -416,7 +417,7 @@ static void fetchRadar()
   frameCount = made;
   if(made) radarStatus[0] = 0;
   unlock();
-  if(!made) { radarFail(merr[0] ? merr : "sem quadros", 60000); return; }
+  if(!made) { radarFail(merr[0] ? merr : T("no frames","sem quadros","sin imágenes"), 60000); return; }
   radarFails = 0;
   radarTimeStampSeen = newest;
   radarGen = featGen;
@@ -469,12 +470,12 @@ void weatherRadarLongPress() { cardsShown = !cardsShown; }
 static void needData(const char *msg)
 {
   gfxBackground();
-  gfxStatusLine(msg, C_MUTED);
+  gfxStatusLine(msg[0] ? msg : T("Loading weather…","Buscando o tempo…","Cargando el tiempo…"), C_MUTED);
 }
 
 static void fmtTemp(char *b, size_t n, float t)
 {
-  snprintf(b, n, "%d°", (int)lroundf(t));
+  snprintf(b, n, "%d°", uT(t));
 }
 
 static uint32_t mixc(uint32_t a, uint32_t b, float t)
@@ -521,6 +522,7 @@ static void placeLabel(char *out, size_t n, int maxW, const uint8_t *font)
 static void drawNowSimple(const WxNow &n)
 {
   gfxBackground();
+  char wd[20]; uWind(wd, sizeof(wd), n.wind);
   char pl[64]; placeLabel(pl, sizeof(pl), 210, FontSmall);
   gfxTextFit(pl, CX, 44, 210, FontSmall, C_MUTED);
   weatherIcon(CX, 106, 80, n.code, n.day, C_BG);
@@ -528,9 +530,9 @@ static void drawNowSimple(const WxNow &n)
   fmtTemp(b, sizeof(b), n.temp);
   gfxText(b, CX + 8, 196, FontClock, C_TEXT);
   gfxTextFit(weatherCondition(n.code), CX, 258, 260, FontBody, C_ACCENT);
-  snprintf(b, sizeof(b), T("max %d°  ·  min %d°","máx %d°  ·  mín %d°","máx %d°  ·  mín %d°"), (int)lroundf(n.tmax), (int)lroundf(n.tmin));
+  snprintf(b, sizeof(b), T("max %d°  ·  min %d°","máx %d°  ·  mín %d°","máx %d°  ·  mín %d°"), uT(n.tmax), uT(n.tmin));
   gfxText(b, CX, 286, FontSmall, C_TEXT);
-  snprintf(b, sizeof(b), T("Feels %d°  ·  %d%%  ·  %d km/h","Sensação %d°  ·  %d%%  ·  %d km/h","Sensación %d°  ·  %d%%  ·  %d km/h"), (int)lroundf(n.feels), n.hum, (int)lroundf(n.wind));
+  snprintf(b, sizeof(b), T("Feels %d°  ·  %d%%  ·  %s","Sensação %d°  ·  %d%%  ·  %s","Sensación %d°  ·  %d%%  ·  %s"), uT(n.feels), n.hum, wd);
   gfxTextFit(b, CX, 312, 250, FontSmall, C_MUTED);
 }
 
@@ -540,36 +542,30 @@ void weatherDrawNow()
   if(!weatherNow(&n)) { char s[64]; lock(); strlcpy(s, wxStatus, sizeof(s)); unlock(); needData(s); return; }
   if(feat.wNowStyle == 1) { drawNowSimple(n); return; }
 
-  // Realista: ceu da cena atual, textos com sombra
-  skyDraw(true);
+  // Realista: foto do tempo de agora; toque longo troca °C por °F
+  skyDraw(true, SKY_NOW);
   char b[64];
   const float e = intro();
-  char pl[64]; placeLabel(pl, sizeof(pl), 2 * gfxRoundHalfWidth(56, 16), FontSmall);
-  gfxTextShadowFit(pl, CX, 56, 2 * gfxRoundHalfWidth(56, 16), FontSmall, 0xFFFFFFu);
-  fmtTemp(b, sizeof(b), n.temp - 9 * (1 - e));   // conta ate a temperatura
-  gfxTextShadow(b, CX + 10, 122, FxClockXL, 0xFFFFFFu);
-  gfxTextShadow(weatherCondition(n.code), CX, 184, FontBody, 0xFFFFFFu);
-  snprintf(b, sizeof(b), T("Max %d°   Min %d°","Máx %d°   Mín %d°","Máx %d°   Mín %d°"), (int)lroundf(n.tmax), (int)lroundf(n.tmin));
-  gfxTextShadow(b, CX, 210, FontSmall, 0xE6ECF2u);
+  char pl[64]; placeLabel(pl, sizeof(pl), 244, FontSmall);
+  gfxTextShadowFit(pl, CX, 58, 244, FontSmall, 0xFFFFFFu);
+  // numero grande centralizado sozinho; a unidade fica ao lado, no alto
+  snprintf(b, sizeof(b), "%d", uT(n.temp - 9 * (1 - e)));
+  const int tw = gfxTextWidth(b, FxClockXL), ux = CX - 12 + tw / 2 + 6;
+  gfxTextShadow(b, CX - 12, 128, FxClockXL, 0xFFFFFFu);
+  gfxTextShadow(uTsym(), ux, 100, FxLight30, 0xFFFFFFu, middle_left);
   char t1[40], t2[48];
-  if(weatherAlert(t1, sizeof(t1), t2, sizeof(t2))) gfxTextShadow(t1, CX, 236, FontSmall, 0xBFD8FFu);
-  else { snprintf(b, sizeof(b), T("Feels %d°  ·  Humidity %d%%","Sensação %d°  ·  Umidade %d%%","Sensación %d°  ·  Humedad %d%%"), (int)lroundf(n.feels), n.hum); gfxTextShadow(b, CX, 236, FontSmall, 0xE6ECF2u); }
-
-  // faixa de vidro com as proximas horas
-  WxHour hs[6]; const int nh = weatherHours(hs, 5);
-  if(nh >= 2)
+  gfxTextShadowFit(weatherCondition(n.code), CX, 194, 270, FontBody, 0xFFFFFFu);
+  if(weatherAlert(t1, sizeof(t1), t2, sizeof(t2))) gfxTextShadowFit(t1, CX, 222, 270, FontSmall, 0xCFE2FFu);
+  else { snprintf(b, sizeof(b), T("High %d°   Low %d°","Máx. %d°   Mín. %d°","Máx. %d°   Mín. %d°"), uT(n.tmax), uT(n.tmin)); gfxTextShadow(b, CX, 222, FontSmall, 0xFFFFFFu); }
+  gfxRule(CX, 244, 106, 90);
+  char v[3][20];
+  snprintf(v[0], 20, "%d°", uT(n.feels)); snprintf(v[1], 20, "%d%%", n.hum); uWind(v[2], 20, n.wind);
+  const char *l[3] = {T("feels like","sensação","sensación"), T("humidity","umidade","humedad"), T("wind","vento","viento")};
+  for(int k = 0; k < 3; k++)
   {
-    const int cols = min(nh, 5), cw = 50, w = cols * cw + 10, x0 = CX - w / 2, y0 = 258 + (int)(70 * (1 - e)), h = 58;
-    gfxBlendRoundRect(x0, y0, w, h, 18, 0x0A1420u, 105, 0xFFFFFFu, 60);
-    for(int i = 0; i < cols; i++)
-    {
-      const int x = x0 + 5 + cw / 2 + i * cw;
-      if(i == 0) strlcpy(b, "Agora", sizeof(b));
-      else { struct tm t; localtime_r(&hs[i].t, &t); snprintf(b, sizeof(b), "%dh", t.tm_hour); }
-      gfxText(b, x, y0 + 15, FontSmall, hs[i].prob >= 40 && i ? 0x9CC8FFu : 0xD8E2ECu);
-      fmtTemp(b, sizeof(b), i == 0 ? n.temp : hs[i].temp);
-      gfxText(b, x, y0 + 39, FontBody, 0xFFFFFFu);
-    }
+    const int x = CX - 78 + k * 78;
+    gfxTextFit(v[k], x, 266, 76, FontSmall, 0xFFFFFFu);
+    gfxTextFit(l[k], x, 288, 74, FxR15, 0xD6DEE6u);
   }
 }
 
@@ -580,6 +576,7 @@ void weatherDrawHours()
   WxNow n;
   if(!weatherNow(&n)) { char s[64]; lock(); strlcpy(s, wxStatus, sizeof(s)); unlock(); needData(s); return; }
   WxHour hs[13]; const int nh = weatherHours(hs, 13);
+  if(feat.wHoursStyle == 3 && nh >= 3) { drawHoursPhoto(hs, nh); return; }
   if(feat.wHoursStyle == 1 && nh >= 3) { drawHoursSky(n, hs, nh); return; }
   if(feat.wHoursStyle == 2 && nh >= 5) { drawHoursCards(n, hs, nh); return; }
   if(!gfxImage("bg_obsidian")) gfxBackground();
@@ -659,6 +656,7 @@ void weatherDrawDays()
 {
   WxDay ds[MAX_DAYS]; const int nd = weatherDays(ds, MAX_DAYS);
   if(!nd) { char s[64]; lock(); strlcpy(s, wxStatus, sizeof(s)); unlock(); needData(s); return; }
+  if(feat.wDaysStyle == 2) { drawDaysPhoto(ds, nd); return; }
   if(feat.wDaysStyle == 1) { drawDaysColumns(ds, nd); return; }
   const bool themed = gfxImage("bg_aurora");
   if(!themed) gfxBackground();
@@ -678,7 +676,7 @@ void weatherDrawDays()
     const char *label = i == 0 ? T("Today","Hoje","Hoy") : i == 1 ? T("Tomorrow","Amanhã","Mañana") : WD[uiLang][t.tm_wday];
     gfxText(label, 108, y - 1, FxSerif22, 0xF6F3FFu, middle_right);
     weatherIcon(132, y, 30, ds[i].code, true, 0x0C1033u);
-    snprintf(b, sizeof(b), "%d°", (int)lroundf(ds[i].tmin));
+    snprintf(b, sizeof(b), "%d°", uT(ds[i].tmin));
     gfxText(b, 178, y, FontSmall, 0xB9B4DEu, middle_right);
     // barra minima-maxima em degrade
     const int bx0 = 186, bw = 96;
@@ -688,7 +686,7 @@ void weatherDrawDays()
     const int a1 = a0 + (int)(((ds[i].tmax - lo) / (hi - lo) * bw - (a0 - bx0)) * e);
     for(int x = a0; x <= a1; x++) canvas.drawFastVLine(x, y - 3, 6, mixc(0x7FE3FFu, GOLD, (float)(x - bx0) / bw));
     canvas.fillSmoothCircle(a0, y, 3, 0x7FE3FFu); canvas.fillSmoothCircle(a1, y, 3, mixc(0x7FE3FFu, GOLD, (float)(a1 - bx0) / bw));
-    snprintf(b, sizeof(b), "%d°", (int)lroundf(ds[i].tmax));
+    snprintf(b, sizeof(b), "%d°", uT(ds[i].tmax));
     gfxText(b, 290, y, FontSmall, 0xFFFFFFu, middle_left);
     if(ds[i].rainProb >= 50 && (wettest < 0 || ds[i].rainProb > ds[wettest].rainProb)) wettest = i;
   }
@@ -728,6 +726,27 @@ void weatherDrawRadar()
 
   // Hora do quadro e progresso
   struct tm t; localtime_r(&ft, &t);
+  if(feat.wCardStyle == 11)   // visual limpo: tempo no alto e o andamento num arco fino embaixo
+  {
+    if(!cardsShown) return;
+    char a[40];
+    const bool txt = feat.wCards && haveWx;
+    gfxShade(0, 126, 0x04070Bu, 226, 0); gfxShade(296, LCD_H, 0x04070Bu, 0, 190);
+    const float span = min(7.0f, 72.0f / nf), a0 = 180 + span * nf / 2;
+    for(int i = 0; i < nf; i++) gfxArc(CX, CY, 170.5f, 173.5f, a0 - (i + 1) * span + 0.7f, a0 - i * span - 0.7f, 0xFFFFFFu, i <= idx ? 245 : 80);
+    const long mins = max(0L, (long)(time(nullptr) - ft) / 60);
+    if(idx == nf - 1 && mins < 15) strlcpy(a, T("now","agora","ahora"), sizeof(a)); else snprintf(a, sizeof(a), T("%ld min ago","há %ld min","hace %ld min"), mins);
+    gfxTextShadow(a, CX, 332, FxR15, 0xFFFFFFu);
+    gfxTextShadow("RainViewer", CX, 313, FxR11, 0xAEB9C4u);
+    if(txt)
+    {
+      lock(); const WxNow n = now_; unlock();
+      snprintf(a, sizeof(a), "%d°", uT(n.temp)); gfxTextShadow(a, CX + 4, 48, FxR40, 0xFFFFFFu);
+      char t1[40], t2[48]; if(!weatherAlert(t1, sizeof(t1), t2, sizeof(t2))) strlcpy(t1, weatherConditionShort(n.code), sizeof(t1));
+      gfxTextShadowFit(t1, CX, 84, 250, FontSmall, 0xFFFFFFu);
+    }
+    return;
+  }
   char b[48]; snprintf(b, sizeof(b), "%02d:%02d", t.tm_hour, t.tm_min);
   canvas.fillSmoothRoundRect(CX - 44, 30, 88, 30, 15, 0x0B1716u);
   gfxText(b, CX, 45, FontBody, C_TEXT);

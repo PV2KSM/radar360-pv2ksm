@@ -1,5 +1,6 @@
 // Simulador no PC: o minimo do Arduino para compilar as telas do Radar 360
 #pragma once
+#include <type_traits>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -16,8 +17,8 @@
 #define PI 3.14159265358979f
 #define DEG_TO_RAD 0.017453292519943295f
 #define RAD_TO_DEG 57.29577951308232f
-template<class A, class B> static inline auto min(A a, B b) -> decltype(a < b ? a : b) { return a < b ? a : b; }
-template<class A, class B> static inline auto max(A a, B b) -> decltype(a < b ? a : b) { return a > b ? a : b; }
+template<class A, class B> static inline auto min(A a, B b) -> typename std::decay<decltype(a < b ? a : b)>::type { return a < b ? a : b; }
+template<class A, class B> static inline auto max(A a, B b) -> typename std::decay<decltype(a < b ? a : b)>::type { return a > b ? a : b; }
 template<class T, class L, class H> static inline T constrain(T x, L lo, H hi) { return x < lo ? (T)lo : x > hi ? (T)hi : x; }
 
 extern uint32_t simMillis;

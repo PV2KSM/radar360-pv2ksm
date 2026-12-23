@@ -9,6 +9,7 @@
 #include "Config.h"
 #include "Feat.h"
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 
 static bool open_ = false;
 static int page = 0;                 // 0 lista, 1 canais
@@ -17,7 +18,7 @@ static int scroll = 0;
 
 void wifiOpen() { open_ = true; page = 0; scroll = 0; scanAt = 0; }
 void wifiClose() { open_ = false; }
-bool wifiShortPress() { page ^= 1; scroll = 0; return true; }   // toque curto alterna lista/canais
+bool wifiToggle() { page ^= 1; scroll = 0; return true; }   // toque curto alterna lista/canais
 
 void wifiWork()
 {
@@ -60,7 +61,7 @@ static void drawList()
   if(!n)
   {
     gfxText(netScanRunning() ? T("Scanning networks…","Procurando redes…","Buscando redes…") : T("No networks found","Nenhuma rede encontrada","Sin redes"), CX, 170, FontSmall, C_MUTED);
-    gfxText("Toque: ver canais", CX, 300, FxInter13, C_MUTED);
+    gfxText(T("hold: channels","segure: ver canais","mantén: canales"), CX, 300, FxInter13, C_MUTED);
     return;
   }
 
@@ -86,8 +87,8 @@ static void drawList()
   }
   // rodape
   char foot[40];
-  if(n > 6) snprintf(foot, sizeof(foot), T("up/down: scroll · tap: channels","cima/baixo: rolar · toque: canais","arriba/abajo: desplazar · toca: canales"));
-  else snprintf(foot, sizeof(foot), T("tap: channels","toque: ver canais","toca: canales"));
+  if(n > 6) snprintf(foot, sizeof(foot), T("hold: channels","segure: ver canais","mantén: canales"));
+  else snprintf(foot, sizeof(foot), T("hold: channels","segure: ver canais","mantén: canales"));
   gfxText(foot, CX, 324, FxInter13, C_MUTED);
 }
 
@@ -135,14 +136,125 @@ static void drawChannels()
   gfxText(l1, CX, 286, FontSmall, C_WARN);
   char l2[48]; snprintf(l2, sizeof(l2), T("Freest: channel %d","Mais livre: canal %d","Más libre: canal %d"), best);
   gfxText(l2, CX, 312, FontSmall, C_ACCENT);
-  gfxText(T("tap: networks","toque: ver redes","toca: redes"), CX, 334, FxInter13, C_MUTED);
+  gfxText(T("hold: networks","segure: ver redes","mantén: redes"), CX, 334, FxInter13, C_MUTED);
 }
 
-void wifiDraw() { if(page == 1) drawChannels(); else drawList(); }
+// ================= Visual realista: espectro montado com a varredura de verdade =================
+// Cada rede vira a curva tipica de um canal de 20 MHz, na altura do sinal medido. Embaixo, a cascata das ultimas varreduras.
+static const int SP_W = 180, HIST_N = 24;
+static uint8_t *cascade = nullptr; static int histN = 0; static uint32_t histAt = 0;
+
+static float chX(float ch) { return 62 + (ch - 1) * 21.0f; }
+
+static void spectrum(float *v)
+{
+  for(int i = 0; i < SP_W; i++) v[i] = 0.02f;
+  const ScanEntry *e; const int n = netScanResults(&e);
+  for(int k = 0; k < n; k++)
+  {
+    const float h = constrain((e[k].rssi + 95) / 55.0f, 0.04f, 1.0f);
+    for(int i = 0; i < SP_W; i++)
+    {
+      const float ch = 1 + (i * 2 - 62) / 21.0f, d = fabsf(ch - e[k].channel);
+      v[i] = max(v[i], h / (1 + expf((d - 1.95f) * 7)));   // 20 MHz = 4 canais de largura
+    }
+  }
+}
+
+static uint32_t heatRgb(float v)
+{
+  static const struct { float p; uint8_t r, g, b; } K[] = {{0, 6, 10, 26}, {.14f, 12, 34, 92}, {.34f, 20, 120, 170}, {.55f, 90, 210, 120}, {.75f, 250, 220, 70}, {1, 255, 90, 40}};
+  int a = 1; while(a < 5 && v > K[a].p) a++;
+  const float t = constrain((v - K[a - 1].p) / (K[a].p - K[a - 1].p), 0.0f, 1.0f);
+  auto m = [&](uint8_t x, uint8_t y) { return (uint32_t)(x + (y - x) * t); };
+  return (m(K[a - 1].r, K[a].r) << 16) | (m(K[a - 1].g, K[a].g) << 8) | m(K[a - 1].b, K[a].b);
+}
+
+static int freest()
+{
+  uint8_t ap[14]; int8_t rssi[14]; netChannelLoad(ap, rssi);
+  int best = 1; float bl = 1e9f;
+  for(int c : {1, 6, 11})   // so os tres que nao se sobrepoem
+  {
+    float l = 0; for(int d = -4; d <= 4; d++) { const int q = c + d; if(q >= 1 && q <= 13 && ap[q]) l += ap[q] * (1 - fabsf((float)d) / 5) * constrain((rssi[q] + 95) / 40.0f, 0.1f, 1.0f); }
+    if(l < bl - 0.01f) { bl = l; best = c; }
+  }
+  return best;
+}
+
+static void drawSpectrum()
+{
+  const ScanEntry *e; const int n = netScanResults(&e);
+  float v[SP_W]; spectrum(v);
+  if(!cascade) { cascade = (uint8_t *)heap_caps_malloc(SP_W * HIST_N, MALLOC_CAP_SPIRAM); if(cascade) memset(cascade, 0, SP_W * HIST_N); }
+  if(cascade && n && !netScanRunning() && histAt != scanAt)   // uma linha por varredura concluida
+  {
+    histAt = scanAt; memmove(cascade + SP_W, cascade, SP_W * (HIST_N - 1));
+    for(int i = 0; i < SP_W; i++) cascade[i] = (uint8_t)(min(1.0f, v[i]) * 255);
+    if(histN < HIST_N) histN++;
+  }
+  gfxPhoto("bg_graphite", 0x20262Cu, 0x15191Du, 0x0B0D10u);
+  char b[56];
+  gfxText("2.4 GHz", CX, 48, FxR15, 0xAEB7BFu);
+  if(!n) strlcpy(b, netScanRunning() ? T("Scanning networks…","Procurando redes…","Buscando redes…") : T("No networks found","Nenhuma rede encontrada","Sin redes"), sizeof(b));
+  else snprintf(b, sizeof(b), T("Channel %d is the freest","Canal %d é o mais livre","El canal %d es el más libre"), freest());
+  gfxTextFit(b, CX, 74, 262, FontSmall, 0xFFFFFFu);
+  const int base = 204;
+  static const int DB[] = {-40, -60, -80};
+  for(int q = 0; q < 3; q++)
+  {
+    const int y = base - (int)((DB[q] + 95) / 55.0f * 100); gfxRule(CX, y, gfxRoundHalfWidth(y, 10), 28);
+    snprintf(b, sizeof(b), "%d", DB[q]); gfxText(b, CX + gfxRoundHalfWidth(y - 8, 16), y - 8, FxR11, 0x98A3ADu, middle_right);
+  }
+  float y[SP_W]; for(int i = 0; i < SP_W; i++) y[i] = base - v[i] * 100;
+  gfxGraph(y, SP_W, 1, 359, base, 0x5AB4F0u, 120, 0.8f);
+  // cascata
+  uint16_t *buf = (uint16_t *)canvas.getBuffer();
+  for(int yy = 208; yy < 208 + HIST_N * 3; yy++)
+  {
+    const int row = (yy - 208) / 3, hw = gfxRoundHalfWidth(yy, 0);
+    for(int x = CX - hw; x < CX + hw; x++)
+    {
+      const float c = cascade && row < histN ? cascade[row * SP_W + min(SP_W - 1, x / 2)] / 255.0f : 0;
+      buf[yy * LCD_W + x] = gfxBlend(buf[yy * LCD_W + x], heatRgb(c), 255);
+    }
+  }
+  const int my = netMyChannel();
+  for(int c : {1, 6, 11})
+  {
+    const int x = (int)chX(c); snprintf(b, sizeof(b), "%d", c);
+    gfxSeg(x, 281, x, 287, 0.7f, 0.7f, 0xFFFFFFu);
+    gfxText(b, x, 299, FontSmall, 0xFFFFFFu);
+  }
+  if(my) { snprintf(b, sizeof(b), T("you: channel %d","você: canal %d","tú: canal %d"), my); gfxText(b, CX, 325, FxR15, 0xAEB7BFu); }
+}
+
+static void drawNets()
+{
+  const ScanEntry *e; const int n = netScanResults(&e);
+  gfxPhoto("bg_graphite", 0x20262Cu, 0x15191Du, 0x0B0D10u);
+  char b[40], my[33] = ""; if(netConnected()) strlcpy(my, WiFi.SSID().c_str(), sizeof(my));
+  snprintf(b, sizeof(b), n == 1 ? T("%d network","%d rede","%d red") : T("%d networks","%d redes","%d redes"), n + netScanHidden()); gfxText(b, CX, 50, FontSmall, 0xAEB7BFu);
+  for(int i = 0; i < 5 && i + scroll < n; i++)
+  {
+    const ScanEntry &w = e[i + scroll];
+    const int y = 96 + i * 46, dy = abs(y - CY) + 16, hw = min(142, (int)sqrtf(174.0f * 174 - dy * dy) - 6);
+    if(i) gfxRule(CX, y - 23, min(hw, gfxRoundHalfWidth(y - 23, 18)), 42);
+    snprintf(b, sizeof(b), "%d dBm", w.rssi); const int rw = gfxTextWidth(b, FxR15); gfxText(b, CX + hw, y, FxR15, 0xDFE4E8u, middle_right);
+    gfxTextFit(w.ssid, CX - hw, y - 9, 2 * hw - rw - 12, FontSmall, my[0] && !strcmp(my, w.ssid) ? 0xFFC061u : 0xFFFFFFu, middle_left);
+    snprintf(b, sizeof(b), T("channel %d%s","canal %d%s","canal %d%s"), w.channel, w.secure ? "" : T(" · open"," · aberta"," · abierta")); gfxTextFit(b, CX - hw, y + 11, 2 * hw - rw - 12, FxR15, 0x98A3ADu, middle_left);
+  }
+}
+
+void wifiDraw()
+{
+  if(feat.sStyle == 0) { if(page == 1) drawNets(); else drawSpectrum(); return; }
+  if(page == 1) drawChannels(); else drawList();
+}
 
 void wifiScroll(int d)
 {
-  if(page != 0) return;
+  if(page != (feat.sStyle ? 0 : 1)) return;
   const ScanEntry *e; const int n = netScanResults(&e);
-  scroll = constrain(scroll + d, 0, max(0, n - 6));
+  scroll = constrain(scroll + d, 0, max(0, n - (feat.sStyle ? 6 : 5)));
 }

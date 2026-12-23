@@ -17,10 +17,10 @@ from PIL import Image, ImageDraw, ImageFont
 
 SETS = {
     "latin": [c for c in range(0x20, 0x7F)] + [c for c in range(0xA0, 0x100)] + [0x2013, 0x2014, 0x2022, 0x2026, 0x20AC, 0x2190, 0x2191, 0x2192, 0x2193],
-    "digits": [ord(c) for c in " 0123456789:.-/%°"],
+    "digits": [ord(c) for c in " 0123456789:.,+-/%°"],
     "upper": [ord(c) for c in " 0123456789:.-/%°ABCDEFGHIJKLMNOPQRSTUVWXYZ>_"],
-    "latinpt": [c for c in range(0x20, 0x7F)] + [ord(c) for c in "ÀÁÂÃÄÇÈÉÊÍÓÔÕÖÚÜàáâãäçèéêíóôõöúü°·ºª«»×©"] + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x2191, 0x2193],
-    "signs": [ord(c) for c in " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzáãâçéêíóôõúÁÃÂÇÉÊÍÓÔÕÚ-"],
+    "latinpt": [c for c in range(0x20, 0x7F)] + [ord(c) for c in "ÀÁÂÃÄÇÈÉÊÍÓÔÕÖÚÜàáâãäçèéêíóôõöúüñÑ¿¡°·ºª«»×©"] + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x2191, 0x2193],
+    "signs": [ord(c) for c in " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzáãâçéêíóôõúÁÃÂÇÉÊÍÓÔÕÚñÑ-"],
     "latin1": [c for c in range(0x20, 0x7F)] + [c for c in range(0xA0, 0x100)] + [0x2013, 0x2014, 0x2022, 0x2026, 0x2190, 0x2191, 0x2192, 0x2193, 0x25B2, 0x25BC],
 }
 

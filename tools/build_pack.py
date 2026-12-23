@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import sky
 import gen_vlw
 
-PACK_VERSION = 2
+PACK_VERSION = 3
 ROOT = Path(__file__).parent
 FONTS = ROOT / 'fonts'
 N = 360
@@ -47,6 +47,13 @@ FONT_SPECS = [
     ('vFellIt18', 'IMFell-Italic.ttf', 19, 'latinpt', None),
     ('vFell30', 'IMFell-Regular.ttf', 32, 'signs', None),
     ('vClockL', 'InterVar.ttf', 74, 'digits', [32, 300]),
+    # Tema realista
+    ('vR40', 'InterVar.ttf', 42, 'digits', [32, 320]),
+    ('vR26', 'InterVar.ttf', 26, 'latinpt', [28, 600]),
+    ('vR15', 'InterVar.ttf', 15, 'latinpt', [14, 520]),
+    ('vR11', 'InterVar.ttf', 11, 'latinpt', [14, 640]),
+    ('vA44', 'B612-Bold.ttf', 44, 'upper', None),
+    ('vSign44', 'CormorantVar.ttf', 46, 'signs', [560]),
     ('vMinimal', 'SpaceGroteskVar.ttf', 118, 'digits', [300]),
     ('vLight30', 'InterVar.ttf', 30, 'latinpt', [32, 300]),
     ('vCinzel34', 'CinzelVar.ttf', 34, 'latinpt', [600]),
@@ -568,21 +575,46 @@ def radio_dial():
 def build_v4(entries):
     entries.append(('zod_40', nib(zodiac_masks(40))))
     entries.append(('zod_96', nib(zodiac_masks(96))))
-    entries.append(('wisps', nib(wisps())))
     entries.append(('bg_parchment', jpeg(parchment_bg(), 90)))
     entries.append(('bg_constel', jpeg(constellation_bg(), 90)))
     entries.append(('dial_pocket', jpeg(pocket_dial(), 92)))
     entries.append(('dial_alt', jpeg(altimeter_dial(), 92)))
     entries.append(('bezel_av', jpeg(av_bezel(), 90)))
     entries.append(('rose_280', nib(hsi_rose(280))))
+    entries.append(('sleigh', nib(sleigh())))
+
+
+def sleigh(w=96, h=34, frames=4):
+    """Treno e renas em silhueta (alfa), 4 passos do galope."""
+    out = b''; k = 10
+    for f in range(frames):
+        im = Image.new('L', (w * k, h * k), 0); d = ImageDraw.Draw(im); q = k * .47; ox, oy = 25 * k, 24 * k
+        P = lambda x, y: (ox + x * q, oy + y * q)
+        L = lambda pts, wd: d.line([P(*p) for p in pts], fill=255, width=max(2, round(wd * q)), joint='curve')
+        E = lambda x, y, rx, ry: d.ellipse([*P(x - rx, y - ry), *P(x + rx, y + ry)], fill=255)
+        L([(-10, -5), (134, -10)], 1.3)
+        for i in range(5):
+            x = 22 + i * 25; g = math.sin(f / frames * 2 * math.pi + i * 1.7) * 4.5
+            E(x, -7, 9.5, 4.4); E(x + 11, -15, 4.4, 2.9); L([(x + 6, -8), (x + 10, -14)], 4)
+            for a in ([(x - 7, -5), (x - 11 - g, 8)], [(x - 5, -5), (x - 4 + g, 9)], [(x + 6, -5), (x + 12 + g, 6)], [(x + 7, -5), (x + 7 - g, 9)]): L(a, 2)
+            for a in ([(x + 9, -17), (x + 5, -26)], [(x + 7, -21), (x + 2, -23)], [(x + 11, -17), (x + 14, -27)]): L(a, 1.3)
+        d.polygon([P(*p) for p in ((-44, -15), (-42, 0), (-34, 6), (-8, 6), (0, 1), (2, -9), (-10, -5), (-32, -5))], fill=255)
+        L([(-44, 11), (0, 11), (7, 8), (8, 3)], 2); L([(-32, 6), (-32, 11)], 1.6); L([(-10, 6), (-10, 11)], 1.6)
+        E(-31, -13, 10, 11); E(-14, -10, 7, 9); E(-13, -20, 4.8, 4.8); d.polygon([P(*p) for p in ((-18, -21), (-8, -23), (-21, -32))], fill=255)
+        out += im.resize((w, h), Image.LANCZOS).tobytes()
+    return out
 
 
 # ---------------------------------------------------------------- pacote
 def build(out_path, preview_path=None):
     entries = []
-    import sky2
-    for name, im in sky2.render_all().items():
-        entries.append((name, jpeg(im, 88)))
+    # fotos e mostradores realistas (tools/real/make_art.py)
+    for f in sorted((ROOT / 'real' / 'src').glob('*.png')):
+        im = Image.open(f)
+        if f.stem == 'moon_256':
+            entries.append(('moon_256', im.convert('L').tobytes()))
+        else:
+            entries.append((f.stem, jpeg(im.convert('RGB'), 94 if f.stem.startswith('dial') else 93)))
     entries.append(('bg_aurora', jpeg(aurora_bg(), 90)))
     entries.append(('bg_studio', jpeg(studio_bg(), 90)))
     entries.append(('bg_urgent', jpeg(urgent_bg(), 88)))
@@ -593,8 +625,6 @@ def build(out_path, preview_path=None):
     small, big, prev = silhouettes()
     entries.append(('sil_30', nib(small)))
     entries.append(('sil_150', nib(big)))
-    from moon_tex import moon_tex
-    entries.append(('moon_tex', moon_tex(132).tobytes()))
     from flags_pack import build as flags_build
     fl, co, pf = flags_build()
     entries.append(('flags', fl))

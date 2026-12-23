@@ -20,29 +20,29 @@ static void defaults()
   feat.mapSrc = 0;
   feat.scrFlights = true; feat.scrWxRadar = true; feat.scrWxNow = true; feat.scrWxHours = true; feat.scrWxDays = true;
   feat.cStyle = CLK_REAL;
-  feat.scrPhotos = false; feat.scrNews = false; feat.scrDmr = false; feat.scrHoro = false; feat.scrMoon = false; feat.scrPc = false; feat.pcHost[0] = 0; feat.pcStyle = 0; feat.pcSecs = 2;
+  feat.scrPhotos = false; feat.scrNews = false; feat.scrDmr = false; feat.scrHoro = false; feat.scrMoon = false; feat.scrPc = false; feat.pcHost[0] = 0; feat.pcStyle = 3; feat.pcSecs = 2;
   for(int i = 0; i < 24; i++) feat.order[i] = i; feat.scrNetwork = true; feat.scrWifi = false;
   feat.scrQuotes = false; strlcpy(feat.qLocal, "BRL", sizeof(feat.qLocal));
   strlcpy(feat.qItems[0], "USD", 8); strlcpy(feat.qItems[1], "EUR", 8); strlcpy(feat.qItems[2], "BTC", 8); feat.qCount = 3;
-  feat.qStyle = 0; feat.qSecs = 6; feat.qRefresh = 5;
+  feat.qStyle = 2; feat.qSecs = 6; feat.qRefresh = 5;
 
   feat.fSource = 2; feat.fRadiusKm = 50; feat.fRefresh = 10;
   feat.fMinAlt = 0; feat.fMaxAlt = 60000; feat.fMax = 24;
   feat.fStyle = VIEW_DARK; feat.fSweep = true; feat.fVectors = true; feat.fCallsign = true; feat.fAltitude = true;
   feat.fType = false; feat.fGround = false; feat.fRings = true;
   feat.fDistU = 1; feat.fAltU = 0; feat.fSpdU = 1; feat.fCenter = 0;
-  feat.fIcon = 0; feat.fColorBy = 0; feat.fColor = 0xFFC857; feat.fSize = 1; feat.fTypes = 0x7F;
+  feat.fIcon = 0; feat.fColorBy = 3; feat.fLook = 0; feat.fColor = 0xFFC857; feat.fSize = 1; feat.fTypes = 0x7F;
 
-  feat.wZoom = 7; feat.wFrames = 8; feat.wStyle = VIEW_DARK; feat.wFrameMs = 550; feat.wCards = true; feat.wCardStyle = 1; feat.wHoursStyle = 0; feat.wDaysStyle = 0; feat.wNowStyle = 0;
+  feat.wZoom = 7; feat.wFrames = 8; feat.wStyle = VIEW_DARK; feat.wFrameMs = 550; feat.wCards = true; feat.wCardStyle = 11; feat.wHoursStyle = 3; feat.wDaysStyle = 2; feat.wNowStyle = 0;
   feat.wOwn = false; feat.wLat = feat.lat; feat.wLon = feat.lon; strlcpy(feat.wPlace, feat.place, sizeof(feat.wPlace));
 
-  feat.pSecs = 15; feat.pShuffle = false; feat.pFade = true; feat.pStyle = PCLK_FOOTER; feat.pWxPop = true;
+  feat.pSecs = 15; feat.pShuffle = false; feat.pFade = true; feat.pStyle = PCLK_THIN; feat.pWxPop = true;
 
-  feat.nTopics = 0x0003; feat.nSecs = 12; feat.nRefreshMin = 30; feat.nStyle = 0; feat.nUrgent = true;
+  feat.nTopics = 0x0003; feat.nSecs = 12; feat.nRefreshMin = 30; feat.nStyle = 6; feat.nUrgent = true;
 
   strlcpy(feat.dHost, "pi-star.local", sizeof(feat.dHost));
-  feat.dPollSecs = 4; feat.dLookup = true; feat.dStyle = 0;
-  feat.hSigns = 1 << 4; feat.hTheme = 0; feat.hSecs = 15; feat.hScores = true;
+  feat.dPollSecs = 4; feat.dLookup = true; feat.dStyle = 6;
+  feat.hSigns = 1 << 4; feat.hTheme = 3; feat.hSecs = 15; feat.hScores = true;
 }
 
 void featToJson(JsonObject o)
@@ -52,7 +52,11 @@ void featToJson(JsonObject o)
   s["flights"] = feat.scrFlights; s["wxRadar"] = feat.scrWxRadar; s["wxNow"] = feat.scrWxNow; s["wxHours"] = feat.scrWxHours; s["wxDays"] = feat.scrWxDays;
   s["photos"] = feat.scrPhotos; s["news"] = feat.scrNews; s["dmr"] = feat.scrDmr; s["horo"] = feat.scrHoro; s["moon"] = feat.scrMoon; s["pc"] = feat.scrPc; s["network"] = feat.scrNetwork; s["quotes"] = feat.scrQuotes; s["wifi"] = feat.scrWifi;
 
+  o["look"] = 24;   // aparencia realista ja aplicada (ver featLoad)
+  { JsonObject u = o["units"].to<JsonObject>(); u["temp"] = feat.uTemp; u["wind"] = feat.uWind; }
   o["clock"].to<JsonObject>()["style"] = feat.cStyle;
+  o["moon"].to<JsonObject>()["style"] = feat.mStyle;
+  o["net"].to<JsonObject>()["style"] = feat.sStyle;
 
   JsonObject f = o["flights"].to<JsonObject>();
   f["source"] = feat.fSource; f["radiusKm"] = feat.fRadiusKm; f["refresh"] = feat.fRefresh;
@@ -60,7 +64,7 @@ void featToJson(JsonObject o)
   f["sweep"] = feat.fSweep; f["vectors"] = feat.fVectors; f["callsign"] = feat.fCallsign; f["altitude"] = feat.fAltitude;
   f["type"] = feat.fType; f["ground"] = feat.fGround; f["rings"] = feat.fRings;
   f["distU"] = feat.fDistU; f["altU"] = feat.fAltU; f["spdU"] = feat.fSpdU; f["center"] = feat.fCenter; f["icao"] = feat.fIcao;
-  f["icon"] = feat.fIcon; f["colorBy"] = feat.fColorBy; f["types"] = feat.fTypes; f["size"] = feat.fSize;
+  f["icon"] = feat.fIcon; f["look"] = feat.fLook; f["colorBy"] = feat.fColorBy; f["types"] = feat.fTypes; f["size"] = feat.fSize;
   { char c[8]; snprintf(c, sizeof(c), "#%06lX", (unsigned long)(feat.fColor & 0xFFFFFF)); f["color"] = c; }
 
   JsonObject w = o["weather"].to<JsonObject>();
@@ -121,6 +125,9 @@ void featFromJson(JsonObjectConst o)
     flag(s, "flights", feat.scrFlights); flag(s, "wxRadar", feat.scrWxRadar); flag(s, "wxNow", feat.scrWxNow); flag(s, "wxHours", feat.scrWxHours); flag(s, "wxDays", feat.scrWxDays);
     flag(s, "photos", feat.scrPhotos); flag(s, "news", feat.scrNews); flag(s, "dmr", feat.scrDmr); flag(s, "horo", feat.scrHoro); flag(s, "moon", feat.scrMoon); flag(s, "pc", feat.scrPc); flag(s, "network", feat.scrNetwork); flag(s, "quotes", feat.scrQuotes); flag(s, "wifi", feat.scrWifi);
   }
+  { JsonObjectConst u = o["units"]; if(!u.isNull()) { num(u, "temp", feat.uTemp, 0, 1); num(u, "wind", feat.uWind, 0, 3); } }
+  { JsonObjectConst x = o["moon"]; if(!x.isNull()) num(x, "style", feat.mStyle, 0, 1); }
+  { JsonObjectConst x = o["net"]; if(!x.isNull()) num(x, "style", feat.sStyle, 0, 1); }
   JsonObjectConst ck = o["clock"];
   if(!ck.isNull()) num(ck, "style", feat.cStyle, 0, CLK_COUNT - 1);
   JsonObjectConst f = o["flights"];
@@ -133,7 +140,7 @@ void featFromJson(JsonObjectConst o)
     if(f["icao"].is<const char *>()) { strlcpy(feat.fIcao, f["icao"].as<const char *>(), sizeof(feat.fIcao)); for(char *c = feat.fIcao; *c; c++) *c = toupper(*c); }
     flag(f, "sweep", feat.fSweep); flag(f, "vectors", feat.fVectors); flag(f, "callsign", feat.fCallsign); flag(f, "altitude", feat.fAltitude);
     flag(f, "type", feat.fType); flag(f, "ground", feat.fGround); flag(f, "rings", feat.fRings);
-    num(f, "icon", feat.fIcon, 0, 1); num(f, "colorBy", feat.fColorBy, 0, 2); num(f, "types", feat.fTypes, 0, 0x7F);
+    num(f, "icon", feat.fIcon, 0, 1); num(f, "colorBy", feat.fColorBy, 0, 3); num(f, "look", feat.fLook, 0, 1); num(f, "types", feat.fTypes, 0, 0x7F);
     num(f, "size", feat.fSize, 0, 3);
     if(f["color"].is<const char *>()) { const char *c = f["color"]; if(c[0] == '#' && strlen(c) == 7) feat.fColor = strtoul(c + 1, nullptr, 16) & 0xFFFFFF; }
   }
@@ -144,7 +151,7 @@ void featFromJson(JsonObjectConst o)
     flag(w, "own", feat.wOwn); str(w, "place", feat.wPlace, sizeof(feat.wPlace));
     if(w["lat"].is<double>()) feat.wLat = constrain(w["lat"].as<double>(), -85.0, 85.0);
     if(w["lon"].is<double>()) feat.wLon = constrain(w["lon"].as<double>(), -180.0, 180.0);
-    num(w, "frameMs", feat.wFrameMs, 200, 3000); flag(w, "cards", feat.wCards); num(w, "cardStyle", feat.wCardStyle, 0, 10); num(w, "hoursStyle", feat.wHoursStyle, 0, 2); num(w, "daysStyle", feat.wDaysStyle, 0, 1); num(w, "nowStyle", feat.wNowStyle, 0, 1);
+    num(w, "frameMs", feat.wFrameMs, 200, 3000); flag(w, "cards", feat.wCards); num(w, "cardStyle", feat.wCardStyle, 0, 11); num(w, "hoursStyle", feat.wHoursStyle, 0, 3); num(w, "daysStyle", feat.wDaysStyle, 0, 2); num(w, "nowStyle", feat.wNowStyle, 0, 1);
   }
   JsonObjectConst p = o["photos"];
   if(!p.isNull())
@@ -157,7 +164,7 @@ void featFromJson(JsonObjectConst o)
   if(!n.isNull())
   {
     num(n, "topics", feat.nTopics, 0, 0x1FF); str(n, "query", feat.nQuery, sizeof(feat.nQuery)); str(n, "url", feat.nUrl, sizeof(feat.nUrl));
-    num(n, "secs", feat.nSecs, 4, 120); num(n, "refreshMin", feat.nRefreshMin, 5, 240); num(n, "style", feat.nStyle, 0, 5); flag(n, "urgent", feat.nUrgent);
+    num(n, "secs", feat.nSecs, 4, 120); num(n, "refreshMin", feat.nRefreshMin, 5, 240); num(n, "style", feat.nStyle, 0, 6); flag(n, "urgent", feat.nUrgent);
   }
   JsonObjectConst d = o["dmr"];
   if(o["order"].is<JsonArrayConst>())
@@ -174,7 +181,7 @@ void featFromJson(JsonObjectConst o)
       // codigos so com letras/numeros, em maiusculas (vai na URL)
       auto clean = [](const char *in, char *out, size_t n) { size_t j = 0; for(const char *p = in; *p && j + 1 < n; p++) if(isalnum((unsigned char)*p)) out[j++] = toupper((unsigned char)*p); out[j] = 0; };
       if(qo["local"].is<const char *>()) { char c[6]; clean(qo["local"].as<const char *>(), c, sizeof(c)); if(c[0]) strlcpy(feat.qLocal, c, sizeof(feat.qLocal)); }
-      num(qo, "style", feat.qStyle, 0, 1); num(qo, "secs", feat.qSecs, 2, 60); num(qo, "refresh", feat.qRefresh, 1, 120);
+      num(qo, "style", feat.qStyle, 0, 2); num(qo, "secs", feat.qSecs, 2, 60); num(qo, "refresh", feat.qRefresh, 1, 120);
       if(qo["items"].is<JsonArrayConst>())
       {
         feat.qCount = 0;
@@ -189,10 +196,10 @@ void featFromJson(JsonObjectConst o)
       }
     }
   }
-  { JsonObjectConst pc = o["pc"]; if(!pc.isNull()) { str(pc, "host", feat.pcHost, sizeof(feat.pcHost)); num(pc, "style", feat.pcStyle, 0, 2); num(pc, "secs", feat.pcSecs, 1, 60); } }
-  if(!d.isNull()) { str(d, "host", feat.dHost, sizeof(feat.dHost)); num(d, "pollSecs", feat.dPollSecs, 2, 60); flag(d, "lookup", feat.dLookup); num(d, "style", feat.dStyle, 0, 5); }
+  { JsonObjectConst pc = o["pc"]; if(!pc.isNull()) { str(pc, "host", feat.pcHost, sizeof(feat.pcHost)); num(pc, "style", feat.pcStyle, 0, 3); num(pc, "secs", feat.pcSecs, 1, 60); } }
+  if(!d.isNull()) { str(d, "host", feat.dHost, sizeof(feat.dHost)); num(d, "pollSecs", feat.dPollSecs, 2, 60); flag(d, "lookup", feat.dLookup); num(d, "style", feat.dStyle, 0, 6); }
   JsonObjectConst hh = o["horo"];
-  if(!hh.isNull()) { num(hh, "signs", feat.hSigns, 0, 0x0FFF); num(hh, "theme", feat.hTheme, 0, 2); num(hh, "secs", feat.hSecs, 0, 120); flag(hh, "scores", feat.hScores); }
+  if(!hh.isNull()) { num(hh, "signs", feat.hSigns, 0, 0x0FFF); num(hh, "theme", feat.hTheme, 0, 3); num(hh, "secs", feat.hSecs, 0, 120); flag(hh, "scores", feat.hScores); }
   if(feat.fMaxAlt < feat.fMinAlt) feat.fMaxAlt = feat.fMinAlt + 1000;
   featGen = featGen + 1;
 }
@@ -212,7 +219,19 @@ void featLoad()
   File f = LittleFS.open(PATH, "r");
   if(!f) return;
   JsonDocument doc;
-  if(!deserializeJson(doc, f)) featFromJson(doc.as<JsonObjectConst>());
+  if(!deserializeJson(doc, f))
+  {
+    // Primeira vez na v0.24: liga o visual novo uma unica vez. Os estilos antigos continuam na lista do painel.
+    const bool old = !doc["look"].is<int>();
+    const FeatCfg novo = feat;
+    featFromJson(doc.as<JsonObjectConst>());
+    if(old)
+    {
+      feat.cStyle = novo.cStyle; feat.wHoursStyle = novo.wHoursStyle; feat.wDaysStyle = novo.wDaysStyle; feat.wCardStyle = novo.wCardStyle;
+      feat.pStyle = novo.pStyle; feat.nStyle = novo.nStyle; feat.dStyle = novo.dStyle; feat.hTheme = novo.hTheme; feat.pcStyle = novo.pcStyle;
+      feat.qStyle = novo.qStyle; feat.fColorBy = novo.fColorBy;
+    }
+  }
   f.close();
   featGen = featGen + 1;
 }

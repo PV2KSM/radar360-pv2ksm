@@ -5,6 +5,7 @@
 #include "Http.h"
 #include "Net.h"
 #include "Ui.h"
+#include "NetView.h"
 #include "Crash.h"
 #include <esp_heap_caps.h>
 #include <time.h>
@@ -20,15 +21,17 @@ static int cur = 0;
 static uint32_t shownAt = 0;
 static uint32_t fetchAt = 0;
 static uint32_t gen = 0;
-static char status[64] = "Buscando notícias…";
+static char status[64] = "";
 static bool qr = false;
 
 static void lock() { xSemaphoreTake(mtx, portMAX_DELAY); }
 static void unlock() { xSemaphoreGive(mtx); }
 
-static const char *TOPIC_NAMES[] = {"Principais", "Brasil", "Mundo", "Negócios", "Tecnologia", "Entretenimento", "Esportes", "Ciência", "Saúde"};
+static const char *TOPIC_NAMES[3][9] = {{"Top stories", "Local", "World", "Business", "Technology", "Entertainment", "Sports", "Science", "Health"},
+  {"Principais", "Brasil", "Mundo", "Negócios", "Tecnologia", "Entretenimento", "Esportes", "Ciência", "Saúde"},
+  {"Principales", "Local", "Mundo", "Negocios", "Tecnología", "Entretenimiento", "Deportes", "Ciencia", "Salud"}};
 static const char *TOPIC_IDS[] = {"", "NATION", "WORLD", "BUSINESS", "TECHNOLOGY", "ENTERTAINMENT", "SPORTS", "SCIENCE", "HEALTH"};
-const char *newsTopicName(int b) { return b >= 0 && b < 9 ? TOPIC_NAMES[b] : (b == 9 ? "Busca" : "Feed"); }
+const char *newsTopicName(int b) { return b >= 0 && b < 9 ? TOPIC_NAMES[uiLang][b] : (b == 9 ? T("Search","Busca","Búsqueda") : "Feed"); }
 
 // ---- XML simples ----
 
@@ -334,7 +337,7 @@ static void drawAurora(const Item &it, int idx, int total)
   snprintf(b, sizeof(b), "%s · %s", it.source[0] ? it.source : T("Google News","Google Notícias","Google Noticias"), gfxAgo(it.date, ago, sizeof(ago)));
   gfxTextFit(b, CX, 288, 220, FontSmall, LAV);
   char r1[16], r2[16];
-  snprintf(b, sizeof(b), "%s de %s", gfxRoman(idx + 1, r1, sizeof(r1)), gfxRoman(total, r2, sizeof(r2)));
+  snprintf(b, sizeof(b), T("%s of %s","%s de %s","%s de %s"), gfxRoman(idx + 1, r1, sizeof(r1)), gfxRoman(total, r2, sizeof(r2)));
   gfxText(b, CX, 316, FxSerif22, GOLD);
 }
 
@@ -466,7 +469,7 @@ static void drawGC(const Item &it, int idx, int total)
   gfxBlendRect(216, 38, 82, 22, 0x000000u, 140);
   const bool blink = (millis() / 600) & 1;
   canvas.fillSmoothCircle(229, 49, 4, blink ? 0xFF3B3Bu : 0x7A1C1Cu);
-  gfxText("AO VIVO", 262, 49, FxOsw14, 0xFFFFFFu);
+  gfxText(T("LIVE","AO VIVO","EN VIVO"), 262, 49, FxOsw14, 0xFFFFFFu);
   // tarja
   strlcpy(b, newsTopicName(it.topic), sizeof(b)); upperUtf8b(b);
   canvas.fillRect(14, 192, 332, 24, 0xE53935u);
@@ -491,10 +494,10 @@ static void drawUrgent(const Item &it)
     canvas.drawFastHLine(0, y, LCD_W, mix888(0xB71C1Cu, 0xFF2A2Au, (1 - e) * (0.55f + 0.4f * pulse)));
   }
   gfxGlow(CX, 118, 150, 0xFF1E1Eu, (uint8_t)(30 + 40 * pulse));
-  gfxTextSpaced("URGENTE", CX, 118, FxOsw34, 0xFFFFFFu, 6);
+  gfxTextSpaced(T("BREAKING","URGENTE","URGENTE"), CX, 118, FxOsw34, 0xFFFFFFu, 6);
   gfxWrapRoundCentered(it.title, 212, FxHead18, 0xFFFFFFu, 24, 4, 44);
   char b[48], hm[8]; clockStr(hm, sizeof(hm));
-  snprintf(b, sizeof(b), "PLANTÃO · %s", hm);
+  snprintf(b, sizeof(b), T("ALERT · %s","PLANTÃO · %s","ALERTA · %s"), hm);
   const int w = gfxTextWidth(b, FxOsw14);
   canvas.fillSmoothCircle(CX - w / 2 - 10, 293, 4, ((millis() / 500) & 1) ? 0xFF1E1Eu : 0x5A0A0Au);
   gfxText(b, CX + 4, 293, FxOsw14, 0xFFB3B3u);
@@ -526,8 +529,8 @@ static void draw24h(const Item &it, int idx, int total)
     wrapBox(n2[k].title, x + 8, 230, 134, FxInter13, 0xE8EEF6u, 15, 2);
   }
   char tk[700]; tickerText(tk, sizeof(tk), idx + 2, total);
-  ticker(282, 24, BLUE, NAVY, "ÚLTIMAS", NAVY, BLUE, tk[0] ? tk : it.title, 46);
-  snprintf(b, sizeof(b), "%d de %d · %s", idx + 1, total, it.source[0] ? it.source : T("Google News","Google Notícias","Google Noticias"));
+  ticker(282, 24, BLUE, NAVY, T("LATEST","ÚLTIMAS","ÚLTIMAS"), NAVY, BLUE, tk[0] ? tk : it.title, 46);
+  snprintf(b, sizeof(b), T("%d of %d · %s","%d de %d · %s","%d de %d · %s"), idx + 1, total, it.source[0] ? it.source : T("Google News","Google Notícias","Google Noticias"));
   gfxTextFit(b, CX, 321, 180, FxInter13, 0x7F95B5u);
 }
 
@@ -569,6 +572,29 @@ static void drawTeletext(const Item &it, int idx, int total)
   for(int y = 2; y < LCD_H; y += 3) for(int i = 0; i < LCD_W; i++) { uint16_t &p = buf[y * LCD_W + i]; p = gfxBlend(p, 0x000000u, 90); }
 }
 
+// ================= Foto de fundo e a manchete em destaque =================
+static void drawPhotoNews(const Item &it, int idx, int total)
+{
+  static const char *const PIC[] = {"sky_dusk", "ph_field", "ph_sea", "sky_dawn", "sky_partly_day"};   // fundo decorativo, varia por manchete
+  const uint32_t h = gfxHash(1, it.title);
+  uint32_t k = gfxHash(gfxHash(gfxHash(h, "noticia"), idx), uiLang); k = gfxHash(gfxHash(k, total), (int)(time(nullptr) / 60));
+  if(gfxLayer(k)) return;
+  gfxPhoto(PIC[(h >> 8) % 5], 0x33415Cu, 0x6A5A6Au, 0x2A2430u);
+  gfxShade(0, 92, 0x080A0Du, 70, 40); gfxShade(92, 192, 0x080A0Du, 40, 240); gfxShade(192, LCD_H, 0x080A0Du, 240, 252);
+  char b[96], ago[24];
+  gfxTextShadowFit(it.source[0] ? it.source : newsTopicName(it.topic), CX, 52, 200, FontSmall, 0xFFFFFFu);
+  int need = 0; gfxWrapRoundCentered(it.title, 208, FxR26, 0xFFFFFFu, 32, 5, 26, false, &need);
+  if(need <= 5) gfxWrapRoundCentered(it.title, 208, FxR26, 0xFFFFFFu, 32, 5, 26);
+  else gfxWrapRoundCentered(it.title, 208, FontBody, 0xFFFFFFu, 27, 6, 24);
+  gfxTextFit(gfxAgo(it.date, ago, sizeof(ago)), CX, 306, 190, FxR15, 0xB9C0C6u);
+  const int N = min(total, 9), on = idx * N / max(1, total);
+  for(int i = 0; i < N; i++) gfxDot(CX - (N - 1) * 6 + i * 12, 330, 2.6f, 0xFFFFFFu, i == on ? 255 : 90);
+  (void)b;
+  gfxLayerSave(k);
+}
+
+bool newsQr() { return qr; }
+
 bool newsAnimated()
 {
   if(qr) return false;
@@ -583,10 +609,11 @@ bool newsAnimated()
 
 void newsDraw()
 {
-  if(feat.nStyle == 0 && !qr) { if(!gfxImage("bg_aurora")) gfxGradientV(0x03040Eu, 0x0A0C2Au, 0x141238u); }
+  if(feat.nStyle == 6 && !qr) gfxPhoto("bg_graphite", 0x20262Cu, 0x15191Du, 0x0B0D10u);
+  else if(feat.nStyle == 0 && !qr) { if(!gfxImage("bg_aurora")) gfxGradientV(0x03040Eu, 0x0A0C2Au, 0x141238u); }
   else gfxBackground();
   lock();
-  if(!itemCount) { char s[64]; strlcpy(s, status, sizeof(s)); unlock(); gfxStatusLine(s, C_MUTED); return; }
+  if(!itemCount) { char s[64]; strlcpy(s, status[0] ? status : T("Loading news…","Buscando notícias…","Buscando noticias…"), sizeof(s)); unlock(); gfxStatusLine(s, C_MUTED); return; }
   const Item it = items[cur % itemCount];
   const int idx = cur % itemCount, total = itemCount;
   unlock();
@@ -594,11 +621,7 @@ void newsDraw()
   if(qr)
   {
     if(!it.link[0]) { qr = false; return; }
-    const int size = 210, x = CX - size / 2, y = 75;
-    canvas.fillSmoothRoundRect(x - 10, y - 10, size + 20, size + 20, 14, TFT_WHITE);
-    canvas.qrcode(it.link, x, y, size, 3);
-    gfxText(T("Open on your phone","Abra no celular","Abre en el celular"), CX, 46, FontBody, C_ACCENT);
-    gfxTextFit(it.source, CX, 318, 220, FontSmall, C_MUTED);
+    gfxQrPage(it.link, T("Read on phone","Leia no celular","Lee en el celular"), it.source);
     return;
   }
 
@@ -607,6 +630,7 @@ void newsDraw()
   if(feat.nStyle == 2) { drawGC(it, idx, total); return; }
   if(feat.nStyle == 4) { draw24h(it, idx, total); return; }
   if(feat.nStyle == 5) { drawTeletext(it, idx, total); return; }
+  if(feat.nStyle == 6) { drawPhotoNews(it, idx, total); return; }
   if(feat.nStyle == 0) { drawAurora(it, idx, total); return; }
   char b[96], ago[24];
   snprintf(b, sizeof(b), "%s · %s", it.source[0] ? it.source : newsTopicName(it.topic), gfxAgo(it.date, ago, sizeof(ago)));

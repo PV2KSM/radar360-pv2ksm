@@ -8,9 +8,10 @@
 #include "Pack.h"
 #include <math.h>
 #include <time.h>
+#include <algorithm>
 
 static const float SYNODIC = 29.530588853f;
-static const int TEX = 132;   // tools/moon_tex.py (8 bits de cinza)
+static const int TEX = 256;   // moon_256 no pacote (8 bits de cinza, norte para cima)
 
 const char *moonPhaseName(float age)
 {
@@ -56,10 +57,10 @@ static void computeRiseSet()
 }
 
 // ---- Disco com textura, terminador suave e luz cinzenta no lado escuro ----
-static void moonDiscTex(int cx, int cy, int r, float age)
+void moonDisc(int cx, int cy, int r, float age, bool sky)   // sky: a parte escura deixa ver o ceu
 {
   size_t len = 0;
-  const uint8_t *tex = packFind("moon_tex", &len);
+  const uint8_t *tex = packFind("moon_256", &len);
   if(len != (size_t)TEX * TEX) tex = nullptr;
   const float phi = age / SYNODIC * 2 * PI;
   const bool south = feat.lat < 0;
@@ -74,7 +75,8 @@ static void moonDiscTex(int cx, int cy, int r, float age)
     for(int x = -r - 1; x <= r + 1; x++)
     {
       const int px = cx + x; if((unsigned)px >= LCD_W) continue;
-      const float d = sqrtf((float)(x * x + y * y));
+      const float d2 = (float)(x * x + y * y); if(d2 > (r + 1) * (r + 1)) continue;
+      const float d = sqrtf(d2);
       const float cov = constrain(r - d + 0.5f, 0.0f, 1.0f);
       if(cov <= 0) continue;
       const float nx = x / (float)r, ny = y / (float)r;
@@ -94,13 +96,15 @@ static void moonDiscTex(int cx, int cy, int r, float age)
       const float mu0 = nx * lx + nz * lz, mu = max(0.05f, nz);
       float lit = mu0 > 0 ? 2 * mu0 / (mu0 + mu) : 0;
       lit = min(1.0f, lit) * constrain((mu0 + 0.03f) / 0.09f, 0.0f, 1.0f);
-      const float earth = 0.07f;   // luz cinzenta
+      const float earth = 0.035f;   // luz cinzenta
       const float v = alb * lit;
-      const int R = (int)min(255.0f, v * 250 + alb * earth * 110 + 6);
-      const int G = (int)min(255.0f, v * 246 + alb * earth * 125 + 8);
-      const int B = (int)min(255.0f, v * 232 + alb * earth * 160 + 18);
+      const int R = (int)min(255.0f, v * 250 + alb * earth * 130 + 5);
+      const int G = (int)min(255.0f, v * 246 + alb * earth * 145 + 7);
+      const int B = (int)min(255.0f, v * 232 + alb * earth * 175 + 11);
       uint16_t &q = buf[py * LCD_W + px];
-      q = gfxBlend(q, ((uint32_t)R << 16) | (G << 8) | B, (uint8_t)(cov * 255));
+      if(sky) q = gfxBlend(q, ((uint32_t)R << 16) | (G << 8) | B, (uint8_t)(cov * min(1.0f, lit * 2.2f) * 255));
+      else if(cov > 0.99f) q = gfxPack(R, G, B, px, py);
+      else q = gfxBlend(q, ((uint32_t)R << 16) | (G << 8) | B, (uint8_t)(cov * 255));
     }
   }
 }
@@ -133,8 +137,55 @@ static void dm(char *b, size_t n, float days)
   struct tm tm; localtime_r(&t, &tm); snprintf(b, n, "%02d/%02d", tm.tm_mday, tm.tm_mon + 1);
 }
 
+// ---- Visual realista: a foto da Lua ocupa a tela; toque longo mostra as proximas fases ----
+static bool phases_ = false;
+void moonOpen() { phases_ = false; }
+void moonLongPress() { phases_ = !phases_; }
+
+static void drawPhases(float age)
+{
+  static const uint32_t SOFT = 0xCFD5DAu;
+  struct P { float in; int q; } p[4];
+  for(int q = 0; q < 4; q++) { float d = q * SYNODIC / 4 - age; if(d < -0.5f) d += SYNODIC; p[q] = {d, q}; }
+  std::sort(p, p + 4, [](const P &a, const P &b) { return a.in < b.in; });
+  static const float AGE[] = {0.2f, SYNODIC / 4, SYNODIC / 2, SYNODIC * 3 / 4};
+  for(int i = 0; i < 4; i++)
+  {
+    const int y = 87 + i * 62, w = i == 0 || i == 3 ? 108 : 128;
+    gfxArc(CX - w + 21, y, 20.5f, 21.5f, 0, 360, 0xFFFFFFu, 60);
+    moonDisc(CX - w + 21, y, 20, AGE[p[i].q]);
+    const char *n[] = {T("New","Nova","Nueva"), T("1st quarter","Crescente","Creciente"), T("Full","Cheia","Llena"), T("Last quarter","Minguante","Menguante")};
+    char d[10]; if(fabsf(p[i].in) <= 0.5f) strlcpy(d, T("today","hoje","hoy"), sizeof(d)); else dm(d, sizeof(d), p[i].in);
+    gfxText(d, CX + w, y, FontSmall, SOFT, middle_right);
+    gfxTextFit(n[p[i].q], CX - w + 54, y, 2 * w - 54 - gfxTextWidth(d, FontSmall) - 10, FontBody, 0xFFFFFFu, middle_left);
+  }
+}
+
+static void drawPhoto()
+{
+  const time_t now = time(nullptr);
+  const float age = skyMoonAge(), illum = skyMoonIllum();
+  computeRiseSet();
+  uint32_t k = gfxHash(gfxHash(gfxHash(gfxHash(1, "lua"), phases_), uiLang), (int)(now / 600));
+  if(gfxLayer(gfxHash(k, (int)riseT))) return;
+  k = gfxHash(k, (int)riseT);
+  canvas.fillScreen(0x05070Bu);
+  if(phases_) { drawPhases(age); gfxLayerSave(k); return; }
+  gfxGlow(CX, 150, 178, 0x8FA6D0u, (uint8_t)(10 + illum * 70));
+  moonDisc(CX, 148, 116, age);
+  char b[64], a1[8], a2[8];
+  gfxTextFit(moonPhaseName(age), CX, 288, 236, FxR26, 0xFFFFFFu);
+  hm(a1, sizeof(a1), riseT); hm(a2, sizeof(a2), setT);
+  snprintf(b, sizeof(b), T("%d%% lit","%d%% iluminada","%d%% iluminada"), (int)lroundf(illum * 100));
+  gfxText(b, CX, 314, FxR15, 0xC8D0D8u);
+  snprintf(b, sizeof(b), "↑ %s   ↓ %s", a1, a2);
+  gfxText(b, CX, 335, FxR15, 0xA8B2BCu);
+  gfxLayerSave(k);
+}
+
 void moonDraw()
 {
+  if(!feat.mStyle) { drawPhoto(); return; }
   const uint32_t ms = millis();
   gfxGradientV(0x0B1433u, 0x070C20u, 0x03050Fu);
   stars(ms);
@@ -158,7 +209,7 @@ void moonDraw()
   gfxTextSpaced(T("MOON","LUA","LUNA"), CX, 40, FxCinzel14, SOFT, 6);
   const int mx = CX, my = 130, mr = 64;
   gfxGlow(mx, my, mr * 2 + 20, 0xC9D3F2u, (uint8_t)(18 + illum * 60));
-  moonDiscTex(mx, my, mr, age);
+  moonDisc(mx, my, mr, age);
 
   gfxText(moonPhaseName(age), CX, 224, FxSerif30, 0xFFFFFFu);
   char b[64], a1[8], a2[8];
@@ -177,11 +228,11 @@ void moonDraw()
   float toFull = 0.5f * SYNODIC - age; if(toFull < -0.5f) toFull += SYNODIC;
   float toNew = SYNODIC - age; if(toNew > SYNODIC - 0.5f) toNew -= SYNODIC;
   char f[8], nw[8];
-  if(fabsf(toFull) <= 0.5f) strlcpy(f, "hoje", sizeof(f)); else dm(f, sizeof(f), toFull);
-  if(fabsf(toNew) <= 0.5f) strlcpy(nw, "hoje", sizeof(nw)); else dm(nw, sizeof(nw), toNew);
+  if(fabsf(toFull) <= 0.5f) strlcpy(f, T("today","hoje","hoy"), sizeof(f)); else dm(f, sizeof(f), toFull);
+  if(fabsf(toNew) <= 0.5f) strlcpy(nw, T("today","hoje","hoy"), sizeof(nw)); else dm(nw, sizeof(nw), toNew);
   if(toFull < toNew) snprintf(b, sizeof(b), T("Full %s · New %s","Cheia %s · Nova %s","Llena %s · Nueva %s"), f, nw);
   else snprintf(b, sizeof(b), T("New %s · Full %s","Nova %s · Cheia %s","Nueva %s · Llena %s"), nw, f);
   gfxTextFit(b, CX, 328, 200, FxInter13, SOFT);
 }
 
-uint32_t moonFrameMs() { return 160; }
+uint32_t moonFrameMs() { return feat.mStyle ? 160 : 0; }

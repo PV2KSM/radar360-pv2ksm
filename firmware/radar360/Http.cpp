@@ -1,3 +1,4 @@
+#include "Lang.h"
 #include "Http.h"
 #include <mbedtls/platform.h>
 #include <esp_heap_caps.h>
@@ -84,10 +85,10 @@ int httpGet(const char *url, HttpBuf &out, size_t maxLen, char *err, size_t errL
 static int httpGetImpl(const char *url, HttpBuf &out, size_t maxLen, char *err, size_t errLen, const char *accept, bool truncate, uint32_t timeoutMs)
 {
   if(err && errLen) err[0] = 0;
-  if(WiFi.status() != WL_CONNECTED) { setErr(err, errLen, "sem Wi-Fi", 0); return -100; }
+  if(WiFi.status() != WL_CONNECTED) { setErr(err, errLen, T("no Wi-Fi","sem Wi-Fi","sin Wi-Fi"), 0); return -100; }
   // Comeca pequeno e cresce conforme chega (um bloco enorme reservado de uma vez pode nao existir com a PSRAM
   // fragmentada: era o "sem memoria" da tela PC, que reservava 900 KB para um JSON de ~100 KB)
-  if(!out.reserve(min(maxLen, (size_t)32 * 1024))) { setErr(err, errLen, "sem memória", 0); return -101; }
+  if(!out.reserve(min(maxLen, (size_t)32 * 1024))) { setErr(err, errLen, T("out of memory","sem memória","sin memoria"), 0); return -101; }
   const bool tls = !strncmp(url, "https://", 8);
   if(!tlsLock) tlsLock = xSemaphoreCreateMutex();
   if(tls && !xSemaphoreTake(tlsLock, pdMS_TO_TICKS(30000))) { setErr(err, errLen, "ocupado", 0); return -102; }
@@ -97,7 +98,7 @@ static int httpGetImpl(const char *url, HttpBuf &out, size_t maxLen, char *err, 
   {
     const uint32_t t0 = millis();
     while(!crashInternalHeapOk(16 * 1024) && millis() - t0 < 6000) vTaskDelay(pdMS_TO_TICKS(150));
-    if(!crashInternalHeapOk(16 * 1024)) { xSemaphoreGive(tlsLock); setErr(err, errLen, "pouca memória interna", 0); return -106; }
+    if(!crashInternalHeapOk(16 * 1024)) { xSemaphoreGive(tlsLock); setErr(err, errLen, T("low internal memory","pouca memória interna","poca memoria interna"), 0); return -106; }
   }
 
   int result;
@@ -113,7 +114,7 @@ static int httpGetImpl(const char *url, HttpBuf &out, size_t maxLen, char *err, 
     http.useHTTP10(true);   // sem "chunked": lemos o corpo direto, com pausas para o sistema
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     const bool begun = tls ? http.begin(secure, url) : http.begin(plain, url);
-    if(!begun) { setErr(err, errLen, "endereço inválido", 0); result = -103; }
+    if(!begun) { setErr(err, errLen, T("invalid address","endereço inválido","dirección no válida"), 0); result = -103; }
     else
     {
       http.addHeader("Accept", accept ? accept : "*/*");
@@ -121,7 +122,7 @@ static int httpGetImpl(const char *url, HttpBuf &out, size_t maxLen, char *err, 
       if(code != HTTP_CODE_OK)
       {
         if(code > 0) setErr(err, errLen, "HTTP %d", code);
-        else setErr(err, errLen, "falha de rede (%d)", code);
+        else setErr(err, errLen, T("network error (%d)","falha de rede (%d)","error de red (%d)"), code);
         result = code;
       }
       else
@@ -160,7 +161,7 @@ static int httpGetImpl(const char *url, HttpBuf &out, size_t maxLen, char *err, 
           sinceYield += r;
           if(sinceYield >= 8192) { sinceYield = 0; vTaskDelay(1); }
         }
-        if(noMem) { setErr(err, errLen, "sem memória", 0); result = -101; }
+        if(noMem) { setErr(err, errLen, T("out of memory","sem memória","sin memoria"), 0); result = -101; }
         else if(overflow) { setErr(err, errLen, "resposta grande demais", 0); result = -104; }
         else if(timedOut && !out.len) { setErr(err, errLen, "tempo esgotado", 0); result = -107; }
         else if(!out.len) { setErr(err, errLen, "resposta vazia", 0); result = -105; }

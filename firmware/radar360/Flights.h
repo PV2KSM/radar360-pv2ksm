@@ -6,6 +6,7 @@
 void flightsBegin();
 void flightsWork();             // tarefa de rede: atualiza dados e mapa quando a tela esta aberta
 void flightsDraw();             // desenha no canvas
+uint32_t flightsFrameMs();
 bool flightsAnimated();         // a varredura pede quadros continuos
 void flightsOpen();
 void flightsLongPress();        // abre/fecha detalhes

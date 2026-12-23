@@ -24,13 +24,15 @@ static bool ok = false;
 static const uint8_t *sil30 = nullptr, *sil150 = nullptr;
 
 // Fontes dos temas: sem o pacote, caem nas fontes internas
-const uint8_t *FxClockXL = FontClock, *FxClockL = FontClock, *FxMinimal = FontClock, *FxLight30 = FontTitle;
+const uint8_t *FxClockXL = FontClock, *FxClockL = FontTitle, *FxMinimal = FontClock, *FxLight30 = FontTitle;
 const uint8_t *FxCinzel34 = FontTitle, *FxCinzel20 = FontBody, *FxCinzel14 = FontSmall;
 const uint8_t *FxSerif30 = FontTitle, *FxSerif22 = FontBody, *FxMono14 = FontSmall, *FxMono20 = FontBody;
 const uint8_t *FxMono30 = FontClock, *FxFell18 = FontSmall, *FxFellIt18 = FontSmall, *FxFell30 = FontTitle;
 // Noticias estilo TV
 const uint8_t *FxOsw14 = FontSmall, *FxOsw18 = FontBody, *FxOsw34 = FontTitle, *FxHead18 = FontBody, *FxInter13 = FontSmall;
 const uint8_t *FxBarlow17 = FontSmall, *FxVT22 = FontBody, *FxVT48 = FontTitle;
+// Tema realista (fotos e instrumentos)
+const uint8_t *FxR40 = FontTitle, *FxR26 = FontTitle, *FxR15 = FontSmall, *FxR11 = FontSmall, *FxA44 = FontTitle, *FxSign44 = FontTitle;
 bool fxThemed = false;
 
 const uint8_t *packFind(const char *name, size_t *len)
@@ -114,6 +116,7 @@ bool packBegin()
   font("vMono30", FxMono30); font("vFell18", FxFell18); font("vFellIt18", FxFellIt18); font("vFell30", FxFell30);
   font("vOsw14", FxOsw14); font("vOsw18", FxOsw18); font("vOsw34", FxOsw34); font("vHead18", FxHead18);
   font("vInter13", FxInter13); font("vBarlow17", FxBarlow17); font("vVT22", FxVT22); font("vVT48", FxVT48);
+  font("vR40", FxR40); font("vR26", FxR26); font("vR15", FxR15); font("vR11", FxR11); font("vA44", FxA44); font("vSign44", FxSign44);
   fxThemed = FxCinzel34 != FontTitle;
   return true;
 }
@@ -126,8 +129,9 @@ void packDisable()
   // Antes de apagar a particao: tudo volta para as fontes internas e nada mais aponta para o pacote
   ok = false; why = "atualizando";
   sil30 = sil150 = nullptr;
-  FxClockXL = FxClockL = FxMinimal = FxMono30 = FontClock; FxLight30 = FxCinzel34 = FxSerif30 = FxFell30 = FxOsw34 = FxVT48 = FontTitle;
+  FxClockXL = FxMinimal = FxMono30 = FontClock; FxClockL = FontTitle; FxLight30 = FxCinzel34 = FxSerif30 = FxFell30 = FxOsw34 = FxVT48 = FontTitle;
   FxCinzel20 = FxSerif22 = FxMono20 = FxOsw18 = FxHead18 = FxVT22 = FontBody;
+  FxR40 = FxR26 = FxA44 = FxSign44 = FontTitle; FxR15 = FxR11 = FontSmall;
   FxCinzel14 = FxMono14 = FxFell18 = FxFellIt18 = FxOsw14 = FxInter13 = FxBarlow17 = FontSmall;
   fxThemed = false;
 }

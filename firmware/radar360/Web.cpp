@@ -139,6 +139,7 @@ static void handleStatus(AsyncWebServerRequest *req)
   d["pack"] = packVersion();
   d["packBytes"] = packBytes();
   d["packNeeded"] = PACK_NEEDED;
+  d["packWanted"] = PACK_WANTED;
   d["packWhy"] = packWhy();
   { const esp_partition_t *ap = packPartition(); d["packSlot"] = ap ? ap->size : 0; }
   d["otaState"] = bootOtaState();

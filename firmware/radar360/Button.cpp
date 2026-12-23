@@ -32,6 +32,14 @@ bool buttonHeldAtBoot(uint32_t ms)
   return true;
 }
 
+uint8_t buttonHoldPct()
+{
+  if(!stable || longFired) return 0;
+  const uint32_t t = millis() - pressedAt;
+  if(t < 180) return 0;                    // toque curto nao mostra o anel
+  return (uint8_t)min((uint32_t)100, (t - 180) * 100 / (LONG_MS - 180));
+}
+
 ButtonEvent buttonPoll()
 {
   const uint32_t now = millis();

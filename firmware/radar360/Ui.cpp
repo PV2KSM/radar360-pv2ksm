@@ -20,6 +20,8 @@
 #include "Quotes.h"
 #include "Wifi.h"
 #include "LanScan.h"
+#include "NetView.h"
+#include "Units.h"
 #include "Sky.h"
 #include <time.h>
 #include <esp_heap_caps.h>
@@ -123,6 +125,7 @@ static void onEnter(uint8_t id)
     case SCR_PC: pcOpen(); break;
     case SCR_QUOTES: quotesOpen(); break;
     case SCR_WIFI: wifiOpen(); break;
+    case SCR_MOON: moonOpen(); break;
     case SCR_NETWORK: netPage = 0; netSel = 0; break;
     case SCR_WX_NOW: case SCR_WX_HOURS: case SCR_WX_DAYS: weatherOpen(); break;
     default: break;
@@ -210,14 +213,34 @@ static void step(int d)
   if(d > 0) next(); else prev();
 }
 
+// Telas do visual novo usam a borda inteira: sem bolinhas de pagina
+static bool fullArt(uint8_t id)
+{
+  switch(id)
+  {
+    case SCR_CLOCK: return feat.cStyle != CLK_SIMPLE;
+    case SCR_FLIGHTS: return feat.fLook == 0;
+    case SCR_WX_NOW: return feat.wNowStyle == 0;
+    case SCR_WX_HOURS: return feat.wHoursStyle == 3;
+    case SCR_WX_DAYS: return feat.wDaysStyle == 2;
+    case SCR_NEWS: return feat.nStyle == 6 || newsQr();
+    case SCR_DMR: return feat.dStyle == 6;
+    case SCR_HORO: return true;
+    case SCR_MOON: return feat.mStyle == 0;
+    case SCR_PC: return feat.pcStyle == 3;
+    case SCR_NETWORK: case SCR_WIFI: return feat.sStyle == 0;
+    case SCR_QUOTES: return feat.qStyle == 2;
+    default: return false;
+  }
+}
+
 static void pageDots()
 {
+  if(fullArt(current)) return;
   int n = 0, pos = 0;
   for(int k = 0; k < SCR_COUNT; k++) { const uint8_t i = feat.order[k]; if(uiScreenEnabled(i)) { if(i == current) pos = n; n++; } }
   if(n < 2) return;
-  if(current == SCR_CLOCK && feat.cStyle != CLK_SIMPLE && feat.cStyle != CLK_REAL) return;   // mostradores cheios
-  if(current == SCR_HORO) return;
-  const bool overImage = (current == SCR_CLOCK && feat.cStyle == CLK_REAL) || (current == SCR_WX_NOW && feat.wNowStyle == 0);
+  const bool overImage = false;
   // Bolinhas ao longo da curva da borda redonda (nao mais numa linha reta): acompanham o circulo da tela,
   // centradas na base. Com muitas paginas, as pontas sobem pela curva em vez de encostar nas laterais.
   const int yBottom = current == SCR_CLOCK ? 304 : 344;
@@ -254,13 +277,14 @@ static void netScreenToggle()
 
 static void drawNetworkDevices()
 {
+  if(feat.sStyle == 0) { netViewDevices(netSel); return; }
   gfxBackground();
   gfxText(T("Devices","Equipamentos","Dispositivos"), CX, 54, FontTitle, C_ACCENT);
   const int n = lanList(netRows, 48);
   char buf[48];
   if(lanScanning())
   {
-    snprintf(buf, sizeof(buf), "Procurando… %d%%", lanProgress());
+    snprintf(buf, sizeof(buf), T("Searching… %d%%","Procurando… %d%%","Buscando… %d%%"), lanProgress());
     gfxText(buf, CX, 92, FontSmall, C_MUTED);
     const int bw = 200, bx = CX - bw / 2, by = 108;        // barra de progresso
     canvas.drawRoundRect(bx, by, bw, 8, 4, C_RING2);
@@ -268,7 +292,7 @@ static void drawNetworkDevices()
   }
   else
   {
-    snprintf(buf, sizeof(buf), "%d na rede", n);
+    snprintf(buf, sizeof(buf), T("%d on the network","%d na rede","%d en la red"), n);
     gfxText(buf, CX, 96, FontBody, C_TEXT);
     gfxText(T("OK: back  ·  ↑↓: scroll","OK: voltar  ·  ↑↓: rolar","OK: volver  ·  ↑↓: desplazar"), CX, 320, FxInter13, C_MUTED);
   }
@@ -297,6 +321,7 @@ static void drawNetworkDevices()
 
 static void drawNetwork()
 {
+  if(feat.sStyle == 0) { netViewDraw(); return; }
   gfxBackground();
   gfxText(T("Network","Rede","Red"), CX, 62, FontTitle, C_ACCENT);
   char buf[64];
@@ -320,7 +345,7 @@ static void drawNetwork()
 
   if(!netConnected() && netLastError()[0])
   {
-    snprintf(buf, sizeof(buf), "Falha: %s", netLastError());
+    snprintf(buf, sizeof(buf), T("Error: %s","Falha: %s","Error: %s"), netLastError());
     gfxTextFit(buf, CX, 298, 230, FontSmall, C_BAD);
   }
   else
@@ -332,7 +357,6 @@ static void drawNetwork()
 
 static void drawQr()
 {
-  canvas.fillScreen(C_BG);
   char data[96], title[48], line[64];
   if(!netConnected() && netApActive() && qrPage == 0)
   {
@@ -350,11 +374,7 @@ static void drawQr()
     if(configDefaultPassword()) strlcpy(line, T("login admin · radar360","login admin · radar360","acceso admin · radar360"), sizeof(line));
     else snprintf(line, sizeof(line), "%s", netIp().c_str());
   }
-  const int size = 196, x = CX - size / 2, y = 92;
-  canvas.fillSmoothRoundRect(x - 12, y - 12, size + 24, size + 24, 14, TFT_WHITE);
-  canvas.qrcode(data, x, y, size, 4);
-  gfxText(title, CX, 52, FontBody, C_ACCENT);
-  gfxText(line, CX, 318, FontSmall, C_TEXT);
+  gfxQrPage(data, title, line);
 }
 
 static volatile uint32_t otaFrames = 0;
@@ -425,7 +445,7 @@ static void drawTurboTest()
   gfxText(T("TURBO SCREEN · 80 MHz","TELA TURBO · 80 MHz","PANTALLA TURBO · 80 MHz"), CX, 46, FontSmall, C_ACCENT);
   gfxText(T("Is the image perfect?","A imagem está perfeita?","¿La imagen está perfecta?"), CX, 262, FontBody, C_TEXT);
   gfxText(T("Press the button to keep","Aperte o botão para manter","Pulsa el botón para mantener"), CX, 290, FontSmall, C_MUTED);
-  char b[40]; snprintf(b, sizeof(b), "volta para 40 MHz em %lu s", (unsigned long)((turboTestUntil - ms + 999) / 1000));
+  char b[40]; snprintf(b, sizeof(b), T("back to 40 MHz in %lu s","volta para 40 MHz em %lu s","vuelve a 40 MHz en %lu s"), (unsigned long)((turboTestUntil - ms + 999) / 1000));
   gfxText(b, CX, 316, FontSmall, C_WARN);
 }
 
@@ -442,7 +462,6 @@ static void handleButton(ButtonEvent e)
       if(qrOpen || setupScreen()) qrPage ^= 1;
       else if(cur == SCR_FLIGHTS && flightsShortPress()) {}
       else if(cur == SCR_NEWS && newsShortPress()) {}
-      else if(cur == SCR_WIFI && wifiShortPress()) {}
       else next();
       break;
     case BTN_LONG:
@@ -453,7 +472,14 @@ static void handleButton(ButtonEvent e)
       else if(cur == SCR_NEWS) newsLongPress();
       else if(cur == SCR_DMR) dmrLongPress();
       else if(cur == SCR_HORO) horoLongPress();
-      else if(cur == SCR_WIFI) wifiShortPress();      // OK: alterna lista/canais (nao abre o QR)
+      else if(cur == SCR_WIFI) wifiToggle();          // alterna espectro/lista
+      else if(cur == SCR_MOON && !feat.mStyle) moonLongPress();
+      else if(cur == SCR_PC && feat.pcStyle == 3) pcLongPress();
+      else if(cur == SCR_QUOTES) quotesLongPress();
+      else if(cur == SCR_WX_NOW || cur == SCR_WX_HOURS || cur == SCR_WX_DAYS)
+      {
+        feat.uTemp ^= 1; featSave();                  // °C <-> °F, vale para todas as telas
+      }
       else if(cur == SCR_NETWORK) netScreenToggle();  // OK: alterna info/equipamentos
       else { qrOpen = true; qrPage = netConnected() ? 1 : 0; }
       break;
@@ -472,12 +498,12 @@ static void handleButton(ButtonEvent e)
       cfg.bright = constrain((int)cfg.bright + (e == BTN_UP ? 10 : -10), 5, 100);
       configSave();
       applyBrightness(true);
-      char b[24]; snprintf(b, sizeof(b), "Brilho %d%%", cfg.bright); uiPostMessage(b, 1200);
+      char b[24]; snprintf(b, sizeof(b), T("Brightness %d%%","Brilho %d%%","Brillo %d%%"), cfg.bright); uiPostMessage(b, 1200);
       break;
     }
     case BTN_PAUSE:
       cyclePaused = !cyclePaused;
-      uiPostMessage(cyclePaused ? "Troca automática pausada" : "Troca automática ligada", 1800);
+      uiPostMessage(cyclePaused ? T("Auto change paused","Troca automática pausada","Cambio automático en pausa") : T("Auto change on","Troca automática ligada","Cambio automático activo"), 1800);
       break;
     default: return;
   }
@@ -489,15 +515,16 @@ static uint32_t frameInterval()
   if(qrOpen || otaPct >= 0) return 0;
   if(turboTestUntil) return 40;
   if(transRunning()) return 20;
+  if(buttonHoldPct()) return 30;
   switch(current)
   {
-    case SCR_FLIGHTS: return flightsAnimated() ? 40 : 0;
+    case SCR_FLIGHTS: return flightsAnimated() ? flightsFrameMs() : 0;
     case SCR_WX_RADAR: return weatherRadarCardAnimated() ? 50 : weatherRadarAnimated() ? 100 : 0;
     case SCR_PHOTOS: return photosAnimated() ? 40 : 0;
     case SCR_DMR: return dmrAnimated() ? 500 : 0;
     case SCR_NEWS: return newsAnimated() ? 40 : 0;
     case SCR_CLOCK: return clockFrameMs();
-    case SCR_HORO: return feat.hTheme == 2 ? 150 : 0;
+    case SCR_HORO: return feat.hTheme >= 2 ? 150 : 0;
     case SCR_MOON: return moonFrameMs();
     case SCR_PC: return 40;
     case SCR_WIFI: return wifiAnimated() ? 250 : 0;
@@ -532,6 +559,7 @@ void uiTick()
 {
   const uint32_t now = millis();
   perfUpdate();
+  netViewTick();
 
   if(turboTestReq)
   {
@@ -547,12 +575,12 @@ void uiTick()
     {
       pendingBtn = BTN_NONE;
       cfg.lcdTurbo = 1; configSave();
-      turboTestUntil = 0; uiPostMessage("Tela turbo ligada", 2500); dirty = true;
+      turboTestUntil = 0; uiPostMessage(T("Turbo screen on","Tela turbo ligada","Pantalla turbo activa"), 2500); dirty = true;
     }
     else if((int32_t)(now - turboTestUntil) >= 0)
     {
       cfg.lcdTurbo = 0; displaySetTurbo(false);
-      turboTestUntil = 0; uiPostMessage("Turbo desligado", 2500); dirty = true;
+      turboTestUntil = 0; uiPostMessage(T("Turbo off","Turbo desligado","Turbo apagado"), 2500); dirty = true;
     }
   }
   if(pendingBtn != BTN_NONE) { ButtonEvent e = (ButtonEvent)pendingBtn; pendingBtn = BTN_NONE; handleButton(e); }
@@ -626,6 +654,12 @@ void uiTick()
       default: clockDraw(); break;
     }
     if(current != SCR_PHOTOS && !(current == SCR_FLIGHTS && !flightsInDetail()) && current != SCR_WX_RADAR) pageDots();
+  }
+  // anel de progresso enquanto segura o botao: completou, faz a acao da tela
+  if(const uint8_t hp = pct < 0 && screenOn ? buttonHoldPct() : 0)
+  {
+    gfxArc(CX, CY, 172, 177, 0, 359.99f, 0x000000u, 120);
+    gfxArc(CX, CY, 172.5f, 176.5f, 0, hp * 3.6f, 0xFFFFFFu, 255);
   }
   if(msgUntil && pct < 0) drawMessage();
   applyTransition();

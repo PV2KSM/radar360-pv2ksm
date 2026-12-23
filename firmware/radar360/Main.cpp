@@ -1,3 +1,4 @@
+#include "Lang.h"
 #include "BootCtl.h"
 #include <Arduino.h>
 #include <LittleFS.h>
@@ -116,7 +117,7 @@ void setup()
   esp_task_wdt_config_t wdt = {.timeout_ms = 12000, .idle_core_mask = 1, .trigger_panic = true};
   esp_task_wdt_reconfigure(&wdt);
   enableLoopWDT();
-  if(crashSafeMode()) uiPostMessage("Modo seguro: reinícios seguidos", 20000);
+  if(crashSafeMode()) uiPostMessage(T("Safe mode: repeated restarts","Modo seguro: reinícios seguidos","Modo seguro: reinicios seguidos"), 20000);
 }
 
 void loop()

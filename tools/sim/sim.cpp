@@ -29,6 +29,9 @@
 #include "Pc.h"
 #include "Quotes.h"
 #include "Wifi.h"
+#include "NetView.h"
+#include "Lang.h"
+#include "LanScan.h"
 void weatherSimRadar(const uint16_t *img, uint8_t view);
 #include <sys/stat.h>
 #include <unistd.h>
@@ -86,6 +89,15 @@ void netChannelLoad(uint8_t nAp[14], int8_t rssiMax[14]) {
   static const uint8_t ap[14] = {0, 3,0,1,0,0,4,0,0,1,0,3,0,0};
   static const int8_t rs[14] = {-127, -52,-127,-78,-127,-127,-52,-127,-127,-80,-127,-61,-127,-127};
   memcpy(nAp, ap, 14); memcpy(rssiMax, rs, 14);
+}
+static int simDevs = 7;
+bool lanScanning() { return false; }
+int lanProgress() { return 100; }
+int lanCount() { return simDevs; }
+int lanList(LanDev *out, int max) {
+  static const LanDev d[7] = {{{192,168,0,1},{0},"",(const char *)"TP-Link",0},{{192,168,0,12},{0},"DESKTOP-PC","Intel",0},{{192,168,0,23},{0},"","Samsung",0},
+    {{192,168,0,31},{0},"TV-SALA-DE-ESTAR","LG Electronics",0},{{192,168,0,40},{0},"IMPRESSORA","HP",0},{{192,168,100,142},{0},"",nullptr,0},{{192,168,0,201},{0},"PI-STAR","Raspberry Pi",0}};
+  const int n = min(max, simDevs); for(int i = 0; i < n; i++) out[i] = d[i % 7]; return n;
 }
 void crumbWorker(const char *) {}
 void crumbUi(const char *) {}
@@ -210,7 +222,9 @@ static std::string lhmJson(int k, bool gpu = true)
   if(!gpu) { const size_t a = s.find("{\"id\"", s.find("NVIDIA") - 40); (void)a; rep("gpu-nvidia", "xx-nv"); }
   return s;
 }
+#include "Lang.h"
 #include "stress.inc"
+#include "lint.inc"
 
 int main(int argc, char **argv)
 {
@@ -230,9 +244,11 @@ int main(int argc, char **argv)
   feat.scrDmr = true; feat.scrNews = true; feat.scrPhotos = true;
   weatherBegin(); flightsBegin(); newsBegin(); dmrBegin(); photosBegin();
 
+  if(only == "lint" || only == "novas") { const int bad = lint(only == "novas"); fflush(stdout); _exit(bad ? 1 : 0); }
   if(only == "stress") { stress(); fflush(stdout); _exit(0); }
   if(only == "prof")
   {
+    simNow = getenv("R360_HORA") ? local(2026, 11, 13, atoi(getenv("R360_HORA")), 32, 15) : simNow;
     // tempo de desenho por tela/tema (no PC: so serve para comparar entre si)
     weatherWork();
     auto t = [&](const char *nm, std::function<void()> f) {
@@ -242,12 +258,24 @@ int main(int argc, char **argv)
       printf("%-28s %7.2f ms\n", nm, ms);
     };
     for(int st = 0; st < CLK_COUNT; st++) { feat.cStyle = st; simScreen = SCR_CLOCK; char nm[40]; snprintf(nm, sizeof(nm), "relogio %s", clockStyleName(st)); t(nm, [] { clockDraw(); }); }
-    simScreen = SCR_MOON; t("lua", [] { moonDraw(); });
-    simScreen = SCR_HORO; t("horoscopo", [] { horoDraw(); });
-    simScreen = SCR_WX_HOURS; t("proximas horas", [] { weatherDrawHours(); });
-    simScreen = SCR_WX_DAYS; t("proximos dias", [] { weatherDrawDays(); });
-    simScreen = SCR_WX_NOW; t("clima agora", [] { weatherDrawNow(); });
-    simScreen = SCR_PC; t("pc", [] { pcDraw(); });
+    // cada tela: visual antigo x novo
+    flightsOpen(); simScreen = SCR_FLIGHTS; flightsWork(); flightsSimMap(fakeMap(false, false, false), VIEW_DARK); feat.fStyle = VIEW_DARK; fakeRadar(false);
+    simScreen = SCR_NEWS; newsOpen(); newsWork(); simScreen = SCR_DMR; for(int k = 0; k < 4; k++) { dmrOpen(); dmrWork(); }
+    feat.scrPc = true; strlcpy(feat.pcHost, "192.168.0.10", sizeof(feat.pcHost)); pcOpen(); for(int k = 0; k < 34; k++) { overrideData["data.json"] = lhmJson(k); simMillis += 2001; pcWork(); }
+    auto two = [&](const char *nm, uint8_t &style, int oldS, int newS, std::function<void()> f) {
+      char b[48]; style = oldS; snprintf(b, sizeof(b), "%s (antigo)", nm); t(b, f); style = newS; snprintf(b, sizeof(b), "%s (novo)", nm); t(b, f); };
+    two("voos", feat.fLook, 1, 0, [] { simScreen = SCR_FLIGHTS; flightsDraw(); });
+    two("radar de chuva", feat.wCardStyle, 1, 11, [] { simScreen = SCR_WX_RADAR; weatherDrawRadar(); });
+    t("tempo agora", [] { simScreen = SCR_WX_NOW; weatherDrawNow(); });
+    two("proximas horas", feat.wHoursStyle, 0, 3, [] { simScreen = SCR_WX_HOURS; weatherDrawHours(); });
+    two("proximos dias", feat.wDaysStyle, 0, 2, [] { simScreen = SCR_WX_DAYS; weatherDrawDays(); });
+    two("noticias", feat.nStyle, 0, 6, [] { simScreen = SCR_NEWS; newsDraw(); });
+    two("dmr", feat.dStyle, 0, 6, [] { simScreen = SCR_DMR; dmrDraw(); });
+    two("horoscopo", feat.hTheme, 0, 3, [] { simScreen = SCR_HORO; horoDraw(); });
+    two("lua", feat.mStyle, 1, 0, [] { simScreen = SCR_MOON; moonDraw(); });
+    two("pc", feat.pcStyle, 0, 3, [] { simScreen = SCR_PC; pcDraw(); });
+    feat.sStyle = 0; t("rede (novo)", [] { netViewDraw(); });
+    two("wifi", feat.sStyle, 1, 0, [] { simScreen = SCR_WIFI; wifiDraw(); });
     fflush(stdout); _exit(0);
   }
   auto want = [&](const char *n) { return only.empty() || strstr(n, only.c_str()); };
@@ -309,8 +337,8 @@ int main(int argc, char **argv)
   {
     feat.scrWifi = true; simScreen = SCR_WIFI; wifiOpen();
     wifiDraw(); save("wifi_lista");
-    wifiShortPress(); wifiDraw(); save("wifi_canais");
-    wifiShortPress();
+    wifiToggle(); wifiDraw(); save("wifi_canais");
+    wifiToggle();
   }
 
   // Cotacoes

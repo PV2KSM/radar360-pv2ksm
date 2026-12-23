@@ -1,6 +1,7 @@
 // Cartao de temperatura sobre o radar de chuva: 11 estilos (feat.wCardStyle).
 #include "RadarCard.h"
 #include "Gfx.h"
+#include "Units.h"
 #include "Feat.h"
 #include "Sky.h"
 #include <math.h>
@@ -25,7 +26,7 @@ static uint32_t heat(float t)
   return mix(0xFFC94Fu, 0xFF4A3Du, (t - 25) / 10.0f);
 }
 
-static void tempStr(char *b, size_t n, float t) { snprintf(b, n, "%d°", (int)lroundf(t)); }
+static void tempStr(char *b, size_t n, float t) { snprintf(b, n, "%d°", uT(t)); }
 
 static const char *windDirName(int deg)
 {
@@ -192,10 +193,10 @@ static void neon(const WxNow &n)
   tempStr(b, sizeof(b), n.temp);
   gfxText(b, CX - 26, 287, FontTitle, mix(c, 0xFFFFFFu, 0.25f), middle_center);
   gfxTextFit(weatherConditionShort(n.code), CX - 26, 310, 104, FxInter13, mix(c, 0xFFFFFFu, 0.55f), middle_center);
-  char hl[24]; snprintf(hl, sizeof(hl), "%d°", (int)lroundf(n.tmax));
+  char hl[24]; snprintf(hl, sizeof(hl), "%d°", uT(n.tmax));
   gfxText("↑", CX + 44, 284, FxInter13, mix(c, 0xFFFFFFu, 0.4f));
   gfxText(hl, CX + 64, 284, FxOsw14, 0xFFFFFFu);
-  snprintf(hl, sizeof(hl), "%d°", (int)lroundf(n.tmin));
+  snprintf(hl, sizeof(hl), "%d°", uT(n.tmin));
   gfxText("↓", CX + 44, 306, FxInter13, mix(c, 0xFFFFFFu, 0.4f));
   gfxText(hl, CX + 64, 306, FxOsw14, 0xFFFFFFu);
 }
@@ -212,7 +213,7 @@ static void aviation(const WxNow &n)
   const bool mvfr = !ifr && (n.code >= 51 || n.cloud >= 90);
   const int kt = (int)lroundf(n.wind / 1.852f);
   const int dir = ((int)lroundf(n.windDir / 10.0f) * 10) % 360;
-  const int t = (int)lroundf(n.temp), td = (int)lroundf(dewPoint(n.temp, n.hum));
+  const int t = uT(n.temp), td = uT(dewPoint(n.temp, n.hum));
   char ts[8], tds[8];
   snprintf(ts, sizeof(ts), t < 0 ? "M%02d" : "%02d", abs(t)); snprintf(tds, sizeof(tds), td < 0 ? "M%02d" : "%02d", abs(td));
   if(kt < 2) snprintf(l2, sizeof(l2), "%s/%s 00000KT", ts, tds);
@@ -250,7 +251,7 @@ static void thermo(const WxNow &n)
   for(int k = 0; k <= 4; k++) canvas.drawFastHLine(tx + 7, top + k * (bot - top) / 4, k % 2 ? 3 : 5, 0x6C8C86u);
   tempStr(b, sizeof(b), n.temp);
   gfxText(b, x + 48, y + 24, FontTitle, 0xFFFFFFu, middle_left);
-  snprintf(b, sizeof(b), "↑%d°  ↓%d°", (int)lroundf(n.tmax), (int)lroundf(n.tmin));
+  snprintf(b, sizeof(b), "↑%d°  ↓%d°", uT(n.tmax), uT(n.tmin));
   gfxText(b, x + 50, y + 49, FxInter13, c, middle_left);
   weatherIcon(x + w - 36, y + 32, 38, n.code, n.day, 0x0A1210u);
 }
@@ -281,7 +282,7 @@ static void compass(const WxNow &n)
   canvas.fillTriangle(cx + sx * tip, cy + sy * tip, cx + sx * tail + px * 7, cy + sy * tail + py * 7, cx + sx * tail - px * 7, cy + sy * tail - py * 7, ac);
   char b[24]; tempStr(b, sizeof(b), n.temp);
   gfxText(b, cx, cy - 2, FontBody, 0xFFFFFFu);
-  snprintf(b, sizeof(b), "%s %d km/h", windDirName(n.windDir), (int)lroundf(n.wind));
+  { char w[20]; uWind(w, sizeof(w), n.wind); snprintf(b, sizeof(b), "%s %s", windDirName(n.windDir), w); }
   const int w = gfxTextWidth(b, FxInter13) + 16;
   gfxBlendRoundRect(cx - w / 2, cy + R + 4, w, 18, 9, 0x0A1210u, 210);
   gfxText(b, cx, cy + R + 13, FxInter13, ac);
@@ -306,7 +307,7 @@ static void lcdCard(const WxNow &n)
   for(int i = 1; i < 3; i++) { seg7(d[i] == ' ' ? '!' : d[i], px, sy + 10, dw, dh, th, ON, OFF); px += dw + gap; }
   canvas.fillRect(px - 4, sy + 10 + dh - 2, 4, 4, ON);
   seg7('0' + abs(tenths) % 10, px + 2, sy + 10, dw, dh, th, ON, OFF);
-  gfxText("°C", px + dw + 10, sy + 14, FxMono14, ON, middle_left);
+  gfxText(uTsym(), px + dw + 10, sy + 14, FxMono14, ON, middle_left);
   // umidade e simbolo do tempo
   char b[12]; snprintf(b, sizeof(b), "%d%%", n.hum);
   gfxText(b, px + dw + 10, sy + 36, FxMono14, ON, middle_left);

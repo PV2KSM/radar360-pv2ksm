@@ -273,11 +273,11 @@ static void drawConstellation(int s, const Reading &r)
   }
   float mx, my; P(g.starIdx, mx, my);
   gfxText(g.star, mx + 10, my - 10, FontSmall, 0x7FD8FFu, middle_left);
-  gfxTextSpaced(g.upper, CX, 54, FontSmall, 0x7FD8FFu, 6);
+  gfxTextSpaced(SIGN_UPPER[uiLang][s], CX, 54, FontSmall, 0x7FD8FFu, 6);
   gfxWrapRoundCentered(r.text, 240, FontSmall, 0xEAF6FFu, 21, 3, 40);
   char b[24];
   struct Chip { char t[24]; uint32_t c; } chips[3];
-  snprintf(chips[0].t, sizeof(chips[0].t), "Sorte %d", r.lucky); chips[0].c = 0x7FD8FFu;
+  snprintf(chips[0].t, sizeof(chips[0].t), T("Luck %d","Sorte %d","Suerte %d"), r.lucky); chips[0].c = 0x7FD8FFu;
   strlcpy(chips[1].t, COLORS[uiLang][r.color], sizeof(chips[1].t)); chips[1].t[0] = toupper(chips[1].t[0]); chips[1].c = COLOR_RGB[r.color];
   strlcpy(chips[2].t, MOODS[uiLang][r.mood], sizeof(chips[2].t)); chips[2].c = 0xB8F27Cu;
   int total = 0, w[2];
@@ -292,12 +292,40 @@ static void drawConstellation(int s, const Reading &r)
   (void)b;
 }
 
+// ---- Via Lactea: a constelacao do signo sobre o ceu ----
+static void drawMilky(int s, const Reading &r)
+{
+  const Sign &g = SIGNS[s];
+  const float X0 = 88, Y0 = 42, W = 184, H = 104, tw = millis() / 1000.0f;
+  const time_t now = time(nullptr); struct tm t; localtime_r(&now, &t);
+  const uint32_t k = gfxHash(gfxHash(gfxHash(gfxHash(gfxHash(1, "via"), s), t.tm_yday), uiLang), feat.hScores);
+  if(!gfxLayer(k))
+  {
+    gfxPhoto("bg_milky", 0x0A1024u, 0x060A18u, 0x02040Au);
+    gfxShade(0, 160, 0x060914u, 70, 90); gfxShade(160, 210, 0x060914u, 90, 215); gfxShade(210, LCD_H, 0x060914u, 215, 235);
+    for(int e = 0; e < g.ne; e++) { const Pt a = g.p[g.e[e][0]], b = g.p[g.e[e][1]]; gfxSeg(X0 + a.x * W, Y0 + a.y * H, X0 + b.x * W, Y0 + b.y * H, 0.6f, 0.6f, 0xCDDAFFu, 150); }
+    gfxText(SIGN_NAME[uiLang][s], CX, 184, FxSign44, 0xFFFFFFu);
+    gfxWrapRoundCentered(r.text, 256, FontSmall, 0xE3E8F5u, 21, 4, 30);
+    char b[48];
+    if(feat.hScores) snprintf(b, sizeof(b), T("lucky number %d","número da sorte %d","número de la suerte %d"), r.lucky); else strlcpy(b, SIGN_DATES[uiLang][s], sizeof(b));
+    gfxTextFit(b, CX, 316, 190, FxR15, 0xAAB4CCu);
+    gfxLayerSave(k);
+  }
+  for(int i = 0; i < g.n; i++)
+  {
+    const float x = X0 + g.p[i].x * W, y = Y0 + g.p[i].y * H; const bool m = i == g.starIdx;
+    gfxGlow((int)x, (int)y, m ? 15 : 10, 0xA0B9FFu, (uint8_t)(120 + 60 * sinf(tw * 1.6f + i * 2)));
+    gfxDot(x, y, m ? 2.8f : 1.8f, 0xFFFFFFu);
+  }
+}
+
 void horoDraw()
 {
   if(cur < 0) horoOpen();
   const Reading r = reading(cur);
   switch(feat.hTheme)
   {
+    case 3: drawMilky(cur, r); break;
     case 1: drawParchment(cur, r); break;
     case 2: drawConstellation(cur, r); break;
     default: drawCelestial(cur, r); break;

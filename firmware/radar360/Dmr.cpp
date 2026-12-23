@@ -25,7 +25,7 @@ static Row rows[MAX_ROWS];
 static int rowCount = 0;
 static Who who[MAX_LOOKUPS];
 static int whoNext = 0;
-static char status[64] = "Procurando o hotspot…";
+static char status[64] = "";
 static bool ok = false;
 static uint32_t pollAt = 0;
 static bool listView = false;
@@ -316,7 +316,7 @@ static void drawAurora(const Row *rs, const Who *info, int n, const char *st, ui
   if(!n)
   {
     gfxTextSpaced(T("DMR ID","ID DMR","ID DMR"), CX, 70, FxCinzel14, GOLD, 3);
-    gfxWrapRoundCentered(st[0] ? st : "Aguardando…", CY, FxSerif22, st[0] ? 0xFFD6A0u : LAV, 28, 3, 40);
+    gfxWrapRoundCentered(st[0] ? st : T("Waiting…","Aguardando…","Esperando…"), CY, FxSerif22, st[0] ? 0xFFD6A0u : LAV, 28, 3, 40);
     return;
   }
   char b[64];
@@ -330,11 +330,11 @@ static void drawAurora(const Row *rs, const Who *info, int n, const char *st, ui
       const float el = (millis() - since) / 1000.0f;
       gfxArc(CX, CY, 158, 161, 0, 359.99f, GOLD, 45);
       gfxArc(CX, CY, 158, 161, 0, min(359.9f, el * 3.0f), GOLD, 255);   // 2 min = volta completa
-      gfxTextSpaced("TRANSMITINDO", CX, 80, FxCinzel14, GOLD, 3);
+      gfxTextSpaced(T("ON AIR","TRANSMITINDO","TRANSMITIENDO"), CX, 80, FxCinzel14, GOLD, 3);
     }
     else
     {
-      snprintf(b, sizeof(b), "ÚLTIMO ÀS %s", r.when[0] ? r.when : "--:--");
+      snprintf(b, sizeof(b), T("LAST AT %s","ÚLTIMO ÀS %s","ÚLTIMO A LAS %s"), r.when[0] ? r.when : "--:--");
       gfxTextSpaced(b, CX, 80, FxCinzel14, LAV, 2);
     }
     gfxText(r.call, CX, 128, FxCinzel34, 0xFFFFFFu);
@@ -352,7 +352,7 @@ static void drawAurora(const Row *rs, const Who *info, int n, const char *st, ui
     if(w.id) { snprintf(b, sizeof(b), "ID %lu", (unsigned long)w.id); gfxText(b, CX, 324, FontSmall, 0x8C88B8u); }
     return;
   }
-  gfxTextSpaced("ÚLTIMOS OUVIDOS", CX, 64, FxCinzel14, GOLD, 3);
+  gfxTextSpaced(T("LAST HEARD","ÚLTIMOS OUVIDOS","ÚLTIMOS OÍDOS"), CX, 64, FxCinzel14, GOLD, 3);
   const int rowsShown = min(n, 6);
   for(int i = 0; i < rowsShown; i++)
   {
@@ -368,6 +368,53 @@ static void drawAurora(const Row *rs, const Who *info, int n, const char *st, ui
 }
 
 #include "DmrThemes.inc"
+
+// ================= Instrumento: ponteiro marca ha quanto tempo a transmissao esta no ar (0 a 180 s) =================
+static void drawTimer(const Row *rs, const Who *info, int n, const char *st, uint32_t since)
+{
+  static const uint32_t SOFT = 0xC4CCD3u, DIM = 0x98A3ADu;
+  char b[64];
+  if(!n || listView)
+  {
+    gfxPhoto("bg_graphite", 0x20262Cu, 0x15191Du, 0x0B0D10u);
+    gfxText(!n ? T("DMR","DMR","DMR") : T("Last heard","Últimos ouvidos","Últimos oídos"), CX, 52, FontSmall, SOFT);
+    if(!n) { gfxWrapRoundCentered(st[0] ? st : T("Waiting…","Aguardando…","Esperando…"), CY, FontBody, st[0] ? 0xFFD6A0u : SOFT, 28, 3, 44); return; }
+    const int N = min(n, 5);
+    for(int i = 0; i < N; i++)
+    {
+      const int y = 98 + i * 46, dy = abs(y - CY) + 16, hw = min(142, (int)sqrtf(174.0f * 174 - dy * dy) - 6);
+      if(i) gfxRule(CX, y - 23, min(hw, gfxRoundHalfWidth(y - 23, 18)), 42);
+      snprintf(b, sizeof(b), "TG %lu", (unsigned long)rs[i].tg); const int rw = max(gfxTextWidth(b, FxR15), gfxTextWidth(rs[i].when, FxR15));
+      gfxText(b, CX + hw, y - 9, FxR15, 0xDFE4E8u, middle_right); gfxText(rs[i].when, CX + hw, y + 10, FxR15, DIM, middle_right);
+      const char *sub = info[i].name[0] ? info[i].name : info[i].country;
+      gfxTextFit(rs[i].call, CX - hw, sub[0] ? y - 9 : y, 2 * hw - rw - 12, FontSmall, rs[i].live ? 0xFF8A5Eu : 0xFFFFFFu, middle_left);
+      if(sub[0]) gfxTextFit(sub, CX - hw, y + 10, 2 * hw - rw - 12, FxR15, DIM, middle_left);
+    }
+    return;
+  }
+  const Row &r = rs[0]; const Who &w = info[0];
+  const float el = r.live ? (millis() - since) / 1000.0f : r.dur;
+  if(!gfxImage("dial_time"))
+  {
+    gfxGradientV(0x20262Cu, 0x15191Du, 0x0B0D10u); gfxArc(180, 214, 70, 160, -59, 59, 0xF0D6A0u, 255);
+    for(int i = 0; i <= 18; i++) gfxTick(180, 214, 128, i % 3 ? 135 : 141, -52 + i * 104 / 18.0f, i % 3 ? 1 : 1.8f, i >= 15 ? 0xB5281Au : 0x1C1408u);
+  }
+  const float a = -52 + constrain(el / 180, 0.0f, 1.0f) * 104; float x0, y0, x1, y1;
+  gfxPt(180, 214, 73, a, x0, y0); gfxPt(180, 214, 147, a, x1, y1);
+  gfxSeg(x0 + 3, y0 + 3, x1 + 3, y1 + 3, 1, 1, 0x3C1E00u, 90); gfxSeg(x0, y0, x1, y1, 1, 0.8f, 0x14100Au);
+  if(gfxTextWidth(r.call, FxA44) <= 268) gfxText(r.call, CX, 209, FxA44, 0xFFFFFFu); else gfxTextFit(r.call, CX, 209, 268, FontTitle, 0xFFFFFFu);
+  const char *who = w.name[0] ? w.name : w.country;
+  if(who[0]) gfxTextFit(who, CX, 243, 268, FontSmall, 0xFFFFFFu);
+  if(w.place[0]) gfxTextFit(w.place, CX, 266, 250, FxR15, SOFT);
+  char tg[24]; tgText(tg, sizeof(tg), r.tg); snprintf(b, sizeof(b), "%s%s%s", tg, r.slot[0] ? "  ·  " : "", r.slot);
+  gfxTextFit(b, CX, 288, 226, FxR15, SOFT);
+  if(r.live) snprintf(b, sizeof(b), T("on air  %d s","no ar  %d s","en el aire  %d s"), (int)el);
+  else if(r.dur) snprintf(b, sizeof(b), T("%s  ·  %d s","%s  ·  %d s","%s  ·  %d s"), r.when[0] ? r.when : "--:--", r.dur);
+  else snprintf(b, sizeof(b), T("heard at %s","ouvido às %s","oído a las %s"), r.when[0] ? r.when : "--:--");
+  const int bw = gfxTextWidth(b, FontSmall);
+  if(r.live) { gfxGlow(CX - bw / 2 - 5, 316, 14, 0xFF3B26u, 170); gfxDot(CX - bw / 2 - 5, 316, 5, 0xFF4A33u); }
+  gfxText(b, CX + (r.live ? 8 : 0), 316, FontSmall, r.live ? 0xFFFFFFu : 0xB4BDC5u);
+}
 
 void dmrDraw()
 {
@@ -385,6 +432,7 @@ void dmrDraw()
 
   switch(feat.dStyle)
   {
+    case 6: drawTimer(rs, info, n, st, since); return;
     case 0: drawAurora(rs, info, n, st, since); return;
     case 2: drawFlagBg(rs, info, n, st, since); return;
     case 3: drawSash(rs, info, n, st, since); return;
@@ -394,7 +442,7 @@ void dmrDraw()
   }
   gfxBackground();
   gfxText(T("DMR ID","ID DMR","ID DMR"), CX, 44, FontSmall, C_MUTED);
-  if(!n) { gfxStatusLine(st[0] ? st : "Aguardando…", st[0] ? C_WARN : C_MUTED); return; }
+  if(!n) { gfxStatusLine(st[0] ? st : T("Waiting…","Aguardando…","Esperando…"), st[0] ? C_WARN : C_MUTED); return; }
 
   if(!listView)
   {
@@ -405,7 +453,7 @@ void dmrDraw()
     {
       canvas.fillSmoothRoundRect(CX - 52, 62, 104, 28, 14, 0x5A1212u);
       canvas.fillSmoothCircle(CX - 32, 76, 5, ((millis() / 500) & 1) ? 0xFF4A4Au : 0x8A2020u);
-      gfxText("NO AR", CX + 8, 76, FontSmall, 0xFFB0B0u);
+      gfxText(T("ON AIR","NO AR","AL AIRE"), CX + 8, 76, FontSmall, 0xFFB0B0u);
     }
     else { snprintf(b, sizeof(b), T("Last at %s","Último às %s","Último a las %s"), r.when[0] ? r.when : "--:--"); gfxText(b, CX, 76, FontSmall, C_MUTED); }
     gfxText(r.call, CX, 132, FontTitle, C_ACCENT);

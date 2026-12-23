@@ -36,7 +36,9 @@ static void lock() { if(mtx) xSemaphoreTake(mtx, portMAX_DELAY); }
 static void unlock() { if(mtx) xSemaphoreGive(mtx); }
 
 void quotesBegin() { mtx = xSemaphoreCreateMutex(); }
-void quotesOpen() { open_ = true; shownAt = millis(); if(millis() - lastOk > 60000UL) fetchAt = 0; }
+static bool list_ = false;   // toque longo: todas em lista
+void quotesLongPress() { if(feat.qStyle == 2) list_ = !list_; else feat.qStyle ^= 1; }
+void quotesOpen() { open_ = true; list_ = false; shownAt = millis(); if(millis() - lastOk > 60000UL) fetchAt = 0; }
 void quotesClose() { open_ = false; }
 const char *quotesStatus() { return status; }
 
@@ -67,6 +69,7 @@ static void fmtNum(char *b, size_t n, float v)
 {
   const int dec = v >= 1000 ? 0 : v >= 1 ? 2 : 4;
   char raw[32]; snprintf(raw, sizeof(raw), "%.*f", dec, (double)v);
+  const char mil = uiLang == LANG_EN ? ',' : '.', dc = uiLang == LANG_EN ? '.' : ',';
   char *dot = strchr(raw, '.');
   const int intLen = dot ? (int)(dot - raw) : (int)strlen(raw);
   size_t j = 0;
@@ -74,9 +77,9 @@ static void fmtNum(char *b, size_t n, float v)
   {
     b[j++] = raw[i];
     const int left = intLen - 1 - i;
-    if(left > 0 && left % 3 == 0 && raw[i] != '-') b[j++] = '.';
+    if(left > 0 && left % 3 == 0 && raw[i] != '-') b[j++] = mil;
   }
-  if(dot && j + 1 < n) { b[j++] = ','; for(const char *p = dot + 1; *p && j + 1 < n; p++) b[j++] = *p; }
+  if(dot && j + 1 < n) { b[j++] = dc; for(const char *p = dot + 1; *p && j + 1 < n; p++) b[j++] = *p; }
   b[j] = 0;
 }
 
@@ -189,7 +192,7 @@ void quotesWork()
 
 bool quotesTick()
 {
-  if(feat.qStyle != 0 || qn < 2) return false;
+  if(feat.qStyle == 1 || (feat.qStyle == 2 && list_) || qn < 2) return false;
   if(millis() - shownAt < max(2, (int)feat.qSecs) * 1000UL) return false;
   shownAt = millis();
   lock(); cur = (cur + 1) % qn; unlock();
@@ -209,7 +212,7 @@ static void needData()
 
 static void pctText(char *b, size_t n, float p)
 {
-  char v[16]; snprintf(v, sizeof(v), "%.2f", fabsf(p)); for(char *c = v; *c; c++) if(*c == '.') *c = ',';
+  char v[16]; snprintf(v, sizeof(v), "%.2f", fabsf(p)); if(uiLang != LANG_EN) for(char *c = v; *c; c++) if(*c == '.') *c = ',';
   snprintf(b, n, "%s %s%%", p > 0.005f ? "↑" : p < -0.005f ? "↓" : "·", v);
 }
 
@@ -293,17 +296,72 @@ static void drawBoard()
   gfxText(b, CX, 336, FxInter13, C_MUTED);
 }
 
+// ================= Visual realista: preco grande e o grafico dos ultimos dias de ponta a ponta =================
+static const uint32_t GREEN = 0x4FD08Au, RED = 0xFF6F63u;
+static uint32_t pctCol(float p) { return p > 0.005f ? GREEN : p < -0.005f ? RED : 0xAEB7BFu; }
+
+static void sparkY(const Quote &d, float *y, float top, float base)
+{
+  float mn = 1e30f, mx = -1e30f; for(int k = 0; k < d.hn; k++) { mn = min(mn, d.hist[k]); mx = max(mx, d.hist[k]); }
+  if(mx - mn < 1e-9f * max(1.0f, fabsf(mx))) { mx += 1; mn -= 1; }
+  for(int k = 0; k < d.hn; k++) y[k] = base - (d.hist[k] - mn) / (mx - mn) * (base - top);
+}
+
+static void drawChart(const Quote &d)
+{
+  gfxPhoto("bg_graphite", 0x20262Cu, 0x15191Du, 0x0B0D10u);
+  const uint32_t col = pctCol(d.pct); char b[48], n[24];
+  gfxTextFit(d.name, CX, 58, 220, FontSmall, 0xD2D9DFu);
+  snprintf(b, sizeof(b), "%s / %s", d.code, feat.qLocal); gfxTextFit(b, CX, 80, 220, FxR15, 0x98A3ADu);
+  fmtNum(n, sizeof(n), d.bid);
+  if(gfxTextWidth(n, FxClockL) <= 268) gfxText(n, CX, 134, FxClockL, 0xFFFFFFu); else gfxTextFit(n, CX, 134, 300, FxR40, 0xFFFFFFu);
+  pctText(n, sizeof(n), d.pct); snprintf(b, sizeof(b), T("%s today","%s hoje","%s hoy"), n);
+  gfxText(b, CX, 183, FontSmall, col);
+  if(d.hn >= 2)
+  {
+    float y[HN]; sparkY(d, y, 212, 286);
+    const uint32_t lc = d.hist[d.hn - 1] >= d.hist[0] ? GREEN : RED;
+    for(int k = 0; k < 4; k++) gfxRule(CX, 206 + k * 28, gfxRoundHalfWidth(206 + k * 28, 8), 24);
+    gfxGraph(y, d.hn, 20, 292, 318, lc, 86, 1.1f);
+    for(int x = 298; x < 338; x += 7) gfxSeg(x, y[d.hn - 1], x + 2, y[d.hn - 1], 0.5f, 0.5f, lc);
+    gfxDot(292, y[d.hn - 1], 6.5f, lc, 90); gfxDot(292, y[d.hn - 1], 3.2f, 0xFFFFFFu);
+    snprintf(b, sizeof(b), T("last %d days","últimos %d dias","últimos %d días"), d.hn); gfxText(b, CX, 332, FxR15, 0xA6B0BAu);
+  }
+  else gfxText(T("chart loading…","gráfico carregando…","gráfico cargando…"), CX, 250, FxR15, 0x98A3ADu);
+}
+
+static void drawSheet()   // com lock
+{
+  gfxPhoto("bg_graphite", 0x20262Cu, 0x15191Du, 0x0B0D10u);
+  const int n = min(qn, 6), step = n <= 3 ? 66 : n == 4 ? 58 : n == 5 ? 50 : 44, y0 = CY - step * (n - 1) / 2;
+  const int first = qn > n ? (int)(millis() / 6000 % ((qn + n - 1) / n)) * n : 0;   // mais de 6: mostra em paginas
+  char b[32];
+  for(int i = 0; i < n && first + i < qn; i++)
+  {
+    const Quote &d = q[first + i]; const int y = y0 + i * step, dy = abs(y - CY) + step / 3, hw = min(142, (int)sqrtf(174.0f * 174 - dy * dy) - 6);
+    if(i) gfxRule(CX, y - step / 2, min(hw, gfxRoundHalfWidth(y - step / 2, 18)), 42);
+    gfxText(d.code, CX - hw, y, FontSmall, 0xFFFFFFu, middle_left);
+    if(!d.ok) { gfxText("—", CX + hw, y, FontSmall, 0x98A3ADu, middle_right); continue; }
+    if(d.hn >= 2) { float v[HN]; sparkY(d, v, y - step * 0.26f, y + step * 0.26f); gfxGraph(v, d.hn, CX - hw + 62, CX - hw + 122, y, d.hist[d.hn - 1] >= d.hist[0] ? GREEN : RED, 0, 0.9f); }
+    const int o = step >= 50 ? 10 : 9;
+    fmtNum(b, sizeof(b), d.bid); gfxText(b, CX + hw, y - o, step >= 50 ? FontBody : FontSmall, 0xFFFFFFu, middle_right);
+    pctText(b, sizeof(b), d.pct); gfxText(b, CX + hw, y + o + 1, step >= 50 ? FxR15 : FxR11, pctCol(d.pct), middle_right);
+  }
+}
+
 void quotesDraw()
 {
   lock();
   if(!qn) { unlock(); needData(); return; }
+  if(feat.qStyle == 2 && list_) { drawSheet(); unlock(); return; }
   if(feat.qStyle == 1) drawBoard();
   else
   {
     if(cur >= qn) cur = 0;
     const Quote d = q[cur];
     unlock();
-    if(d.ok) drawOne(d);
+    if(d.ok && feat.qStyle == 2) drawChart(d);
+    else if(d.ok) drawOne(d);
     else { gfxBackground(); gfxText(d.code, CX, 150, FontTitle, C_TEXT); gfxText(T("no quote","sem cotação","sin cotización"), CX, 196, FontSmall, C_MUTED); }
     return;
   }

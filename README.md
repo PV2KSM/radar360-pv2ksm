@@ -5,7 +5,7 @@
 **Open firmware for the GeekMagic "Radar 360" round display (ESP32-S3)**
 A smart desk companion: live flight radar, animated rain radar, weather, news, currency quotes, moon phase, horoscope, PC monitor, DMR dashboard, Wi-Fi tools and more — all on a 360×360 round screen, configured from a password‑protected web panel, updated over the air.
 
-![Version](https://img.shields.io/badge/firmware-v0.23.0-5fffd2)
+![Version](https://img.shields.io/badge/firmware-v0.24.0-2ba864)
 ![Platform](https://img.shields.io/badge/platform-ESP32--S3-informational)
 ![Display](https://img.shields.io/badge/display-GC9B71%20360%C3%97360-blue)
 ![Languages](https://img.shields.io/badge/UI-EN%20%7C%20PT%20%7C%20ES-success)
@@ -14,7 +14,7 @@ A smart desk companion: live flight radar, animated rain radar, weather, news, c
 
 <img src="docs/images/demo.gif" width="280" alt="Radar 360 cycling through its screens">
 
-<img src="docs/images/clock.png" width="200"> <img src="docs/images/rain_radar.png" width="200"> <img src="docs/images/wifi_list.png" width="200">
+<img src="docs/images/clock.png" width="200"> <img src="docs/images/chronograph.png" width="200"> <img src="docs/images/flights.png" width="200">
 
 </div>
 
@@ -24,28 +24,44 @@ A smart desk companion: live flight radar, animated rain radar, weather, news, c
 
 ## Highlights (what you get beyond the stock firmware)
 
-- **Live flight radar (ADS‑B)** — planes around you on a real map, with callsign, model, route and altitude; touch a plane for details. Center it on your city or any airport by ICAO code. Adjustable radius, plane size and color.
-- **Animated rain radar** — RainViewer frames over a real basemap, with a temperature card and a "rain in 15 min" style alert.
-- **Weather** — now, next hours and next days (Open‑Meteo), several visual styles.
+- **Live flight radar (ADS‑B)** — planes around you on a real map, with callsign, model, route and altitude; hold the button to open the details of the highlighted plane. Center it on your city or any airport by ICAO code. Adjustable radius, plane size and color.
+- **Animated rain radar** — RainViewer frames over a real basemap, with the temperature and a "rain in 15 min" style alert.
+- **Weather** — now, next hours and next days (Open‑Meteo), over a photo that matches the current weather, or in the classic styles. **°C or °F**, and wind in km/h, mph, m/s or knots.
 - **News** — Google News by topic, or your own RSS/Atom feed; QR code to open a story on your phone; auto "breaking" banner.
-- **Currency & crypto quotes** — up to 10 pairs (AwesomeAPI), rotating or as a board.
-- **Moon** — real phase texture, % illuminated, rise/set and next full/new.
+- **Currency & crypto quotes** — up to 10 pairs (AwesomeAPI), with a 15-day chart, rotating or as a list.
+- **Moon** — a real photo of the Moon lit in today's phase, % illuminated, rise/set and the next phases.
 - **Horoscope** — a daily reading per sign with a real "Moon in …" calculation (just for fun).
-- **PC monitor** — CPU/GPU/RAM/network from LibreHardwareMonitor, three styles.
+- **PC monitor** — CPU/GPU/RAM/network from LibreHardwareMonitor, as needle gauges, live charts and more.
 - **DMR dashboard** — reads the "Last Heard" table from a Pi‑Star / WPSD hotspot on your LAN.
-- **Wi‑Fi tools** — network scanner and 2.4 GHz channel analyzer; **network devices** (ARP scan: IP, name and vendor) on the device.
+- **Wi‑Fi tools** — network scanner and a 2.4 GHz spectrum built from the scan, with the freest channel; **network devices** (ARP scan: IP, name and vendor) on the device.
 - **Photo frame** — upload photos from the web panel (cropped to 360 in the browser).
-- **Clocks** — many analog and digital faces, realistic sky that follows the weather and time of day.
+- **Clocks** — a photographic sky that follows the weather and the time of day, a chronograph with humidity and temperature sub-dials, a snowy Christmas village, and the classic analog and digital faces.
 - **Three languages** — the whole interface (device **and** web panel) in **English, Português and Español**, switchable in the panel.
 - **Password‑protected web panel + OTA** — configure everything from a browser; update firmware over the air after the first flash. A separate **recovery mode** can always re‑flash over the browser.
 
 ## Screens
 
-| Clock | Rain radar | Moon | Horoscope |
+| Sky clock | Chronograph | Christmas | Flights |
 |:--:|:--:|:--:|:--:|
-| ![](docs/images/clock.png) | ![](docs/images/rain_radar.png) | ![](docs/images/moon.png) | ![](docs/images/horoscope.png) |
-| **Quotes** | **DMR** | **Wi‑Fi networks** | **Wi‑Fi channels** |
-| ![](docs/images/quotes.png) | ![](docs/images/dmr.png) | ![](docs/images/wifi_list.png) | ![](docs/images/wifi_channels.png) |
+| ![](docs/images/clock.png) | ![](docs/images/chronograph.png) | ![](docs/images/christmas.png) | ![](docs/images/flights.png) |
+| **Weather now** | **Next hours** | **Next days** | **Rain radar** |
+| ![](docs/images/weather.png) | ![](docs/images/hours.png) | ![](docs/images/days.png) | ![](docs/images/rain_radar.png) |
+| **News** | **DMR** | **Horoscope** | **Moon** |
+| ![](docs/images/news.png) | ![](docs/images/dmr.png) | ![](docs/images/horoscope.png) | ![](docs/images/moon.png) |
+| **PC** | **Quotes** | **Network** | **Wi‑Fi** |
+| ![](docs/images/pc.png) | ![](docs/images/quotes.png) | ![](docs/images/network.png) | ![](docs/images/wifi_channels.png) |
+
+Rendered by the simulator in `tools/sim` with sample data.
+
+## One button
+
+| Action | What it does |
+|---|---|
+| **Press** | next screen (in flight details: next plane) |
+| **Hold** | the screen's own action — a white line runs around the rim while you hold. Flights: plane details · Rain: hide the text · Weather: °C/°F · Photos: pause · News: QR code · DMR, Quotes, Wi‑Fi: list · Horoscope: next sign · Moon: next phases · PC: history · Network: devices · Clock: panel QR code |
+| **Press twice** | back to the clock |
+
+The display has **no touch panel**.
 
 ## Hardware
 
@@ -58,7 +74,7 @@ A smart desk companion: live flight radar, animated rain radar, weather, news, c
 
 **First time: over a USB‑TTL cable (soldering required).** The USB‑C port is power‑only on this board, so the very first flash is done through the P1 pads with a 3.3 V USB‑TTL adapter. Full step‑by‑step, pinout notes and the **at‑your‑own‑risk** warning are in **[docs/HARDWARE.md](docs/HARDWARE.md)**.
 
-**After that: over the air.** Once this firmware is running, open the web panel and go to **System → Updates** to flash new `*-ota.bin` builds — no more cables. If a bad flash ever bricks the normal firmware, the device falls back to **recovery mode** (hold the button ~5 s at power‑on) and shows an address where you can re‑flash from the browser.
+**After that: over the air.** Once this firmware is running, open the web panel and go to **Maintenance** to flash new `*-ota.bin` builds — no more cables. When a release also ships a `radar360-pack-vN.bin` (photos, dials and fonts), send it right after, on the same page. If a bad flash ever bricks the normal firmware, the device falls back to **recovery mode** (hold the button ~5 s at power‑on) and shows an address where you can re‑flash from the browser.
 
 ## First run
 
@@ -69,13 +85,14 @@ A smart desk companion: live flight radar, animated rain radar, weather, news, c
 
 ## Web panel
 
-Everything is configured from the browser: screens and their order, per‑screen styles and themes, location, flight radar, weather, news, quotes, PC, DMR, photos, brightness and night mode, time zone/NTP, and the **language** (English / Português / Español). The panel also exports/imports your settings and shows diagnostics.
+Three tabs: **Screens** (pick a screen and its settings open next to the live image; changes apply at once), **Device** and **Maintenance**. Everything is configured from the browser: screens and their order, per‑screen styles and themes, units, location, flight radar, weather, news, quotes, PC, DMR, photos, brightness and night mode, time zone/NTP, and the **language** (English / Português / Español). The panel also exports/imports your settings and shows diagnostics.
 
 ## Build from source
 
 The firmware is an Arduino‑ESP32 project. You need:
 
 - **Arduino‑ESP32 core 3.3.x** (ESP32‑S3)
+- Images: skies from **Poly Haven** (CC0), Moon map by **NASA's Scientific Visualization Studio** (LRO data). Details in [NOTICE](NOTICE.md).
 - Libraries: **LovyanGFX**, **ArduinoJson 7**, **AsyncTCP**, **ESPAsyncWebServer**
 - Board: ESP32‑S3, 16 MB flash, QIO, with the custom partition table in `firmware/radar360/`
 
@@ -85,7 +102,7 @@ python3 tools/build_web.py
 ./build.sh            # see build.sh for the toolchain paths it expects
 ```
 
-The build produces an OTA image (`build/radar360-vX.Y.Z-ota.bin`) you can upload from the panel. There is also a desktop **simulator** in `tools/sim/` that renders the screens without hardware (used to generate the screenshots above).
+The build produces an OTA image (`build/radar360-vX.Y.Z-ota.bin`) you can upload from the panel. There is also a desktop **simulator** in `tools/sim/` that renders the screens without hardware (used to generate the screenshots above). `./sim . lint` draws every new screen in the three languages, both temperature units and extreme values, and fails if any text leaves the circle or overlaps another.
 
 ## Project layout
 
@@ -93,6 +110,7 @@ The build produces an OTA image (`build/radar360-vX.Y.Z-ota.bin`) you can upload
 firmware/radar360/   ESP32-S3 firmware (Arduino/C++)
 web/                 web panel (index.html) + /control PWA, embedded at build time
 tools/build_web.py   gzips web/ into WebPage.h
+tools/real/          scripts that build the photos and dials of the visual pack
 tools/sim/           desktop simulator (renders the screens, no hardware)
 docs/                manual, flashing guide and images
 ```

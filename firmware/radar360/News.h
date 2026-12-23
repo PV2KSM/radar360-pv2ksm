@@ -6,6 +6,7 @@ void newsBegin();
 void newsWork();
 void newsOpen();
 void newsDraw();
+bool newsQr();              // mostrando o QR
 bool newsTick();
 bool newsAnimated();        // letreiro correndo / tarja pulsando            // troca de manchete (true = redesenhar)
 void newsLongPress();       // QR code do link

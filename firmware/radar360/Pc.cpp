@@ -3,6 +3,7 @@
 #include "Pc.h"
 #include "Lang.h"
 #include "Gfx.h"
+#include "Units.h"
 #include "Feat.h"
 #include "Http.h"
 #include "Json.h"
@@ -35,7 +36,8 @@ static void lock() { if(mtx) xSemaphoreTake(mtx, portMAX_DELAY); }
 static void unlock() { if(mtx) xSemaphoreGive(mtx); }
 
 void pcBegin() { mtx = xSemaphoreCreateMutex(); }
-void pcOpen() { open_ = true; pollAt = 0; }
+static bool hist_;
+void pcOpen() { open_ = true; hist_ = false; pollAt = 0; }
 void pcClose() { open_ = false; }
 
 // "58,0 °C", "1.920,0 MHz" (Windows em portugues), "1920.0 MHz", "1.2 MB/s" -> numero (e unidade em u)
@@ -226,7 +228,7 @@ static uint32_t heat(float t)
   return mixc(0xFFC94Fu, 0xFF4A3Du, (t - 60) / 25.0f);
 }
 
-static void tempStr(char *b, size_t n, float t) { if(isnan(t)) strlcpy(b, "--°", n); else snprintf(b, n, "%d°", (int)lroundf(t)); }
+static void tempStr(char *b, size_t n, float t) { if(isnan(t)) strlcpy(b, "--°", n); else snprintf(b, n, "%d°", uT(t)); }
 
 static void offline(const char *st, time_t seen)
 {
@@ -347,7 +349,7 @@ static void drawGraph(const PcData &d, const float *hc, const float *hg, int cou
   {
     const int span = (HIST - 1) * feat.pcSecs;   // quanto tempo o grafico cobre
     char t[32];
-    if(span < 120) snprintf(t, sizeof(t), "ÚLTIMOS %d s", span); else snprintf(t, sizeof(t), "ÚLTIMOS %d MIN", span / 60);
+    if(span < 120) snprintf(t, sizeof(t), T("LAST %d s","ÚLTIMOS %d s","ÚLTIMOS %d s"), span); else snprintf(t, sizeof(t), T("LAST %d MIN","ÚLTIMOS %d MIN","ÚLTIMOS %d MIN"), span / 60);
     gfxTextSpaced(t, CX, 54, FxOsw14, 0x8FA3B8u, 3);
   }
   const int x0 = 34, x1 = 326, y0 = 92, y1 = 236;
@@ -407,6 +409,69 @@ static void drawTasks(const PcData &d, const float *hc, const float *hg, const f
   gfxTextFit(d.host, CX, 320, 160, FxInter13, 0x6A6E78u);
 }
 
+// ================= Instrumentos: dois ponteiros (uso) e a memoria; toque longo mostra o historico =================
+void pcLongPress() { hist_ = !hist_; }
+
+static void drawGauges(const PcData &d)
+{
+  static float na = 0, ng = 0; static uint32_t at = 0;   // ponteiros com inercia
+  const float dt = min(0.2f, (millis() - at) / 1000.0f); at = millis();
+  const float ta = isnan(d.cpuLoad) ? 0 : d.cpuLoad, tg = d.hasGpu && !isnan(d.gpuLoad) ? d.gpuLoad : 0, kf = 1 - expf(-dt * 5);
+  na += (ta - na) * kf; ng += (tg - ng) * kf;
+  uint32_t k = gfxHash(gfxHash(gfxHash(1, "pc"), d.host), uiLang);
+  k = gfxHash(gfxHash(gfxHash(gfxHash(gfxHash(k, (int)lroundf(ta)), (int)lroundf(tg)), isnan(d.cpuTemp) ? -1 : uT(d.cpuTemp)), isnan(d.gpuTemp) ? -1 : uT(d.gpuTemp)), (int)lroundf(d.memLoad * 4));
+  k = gfxHash(k, d.hasGpu);
+  char b[40], t[12];
+  if(!gfxLayer(k))
+  {
+    if(!gfxImage("dial_pc"))
+    {
+      gfxGradientV(0x20262Cu, 0x15191Du, 0x0B0D10u);
+      for(int x : {97, 263}) { gfxArc(x, 162, 75, 78, 0, 360, 0x7D858Cu, 255); for(int i = 0; i <= 20; i++) gfxTick(x, 162, i % 4 ? 66 : 60, 70, -135 + i * 13.5f, i % 4 ? 1 : 2, i >= 16 ? 0xFF9A86u : 0xEEF2F5u); }
+    }
+    gfxTextFit(d.host, CX, 58, 200, FxR15, 0xB4BDC5u);
+    for(int g = 0; g < 2; g++)
+    {
+      const int x = g ? 263 : 97;
+      gfxText(g ? "GPU" : "CPU", x, 253, FxR15, 0xC4CCD3u);
+      if(g && !d.hasGpu) { gfxText("—", x, 202, FontBody, 0x98A3ADu); continue; }
+      snprintf(b, sizeof(b), "%d%%", (int)lroundf(g ? tg : ta)); gfxText(b, x + 1, 199, FontSmall, 0xFFFFFFu);
+      tempStr(t, sizeof(t), g ? d.gpuTemp : d.cpuTemp); gfxText(t, x + 2, 220, FxR15, 0xC2CAD2u);
+    }
+    if(!isnan(d.memUsed) && !isnan(d.memTotal) && d.memTotal > 0) { snprintf(b, sizeof(b), T("%.1f of %.0f GB","%.1f de %.0f GB","%.1f de %.0f GB"), d.memUsed, d.memTotal); if(uiLang != LANG_EN) for(char *c = b; *c; c++) if(*c == '.') *c = ','; }
+    else snprintf(b, sizeof(b), "%d%%", (int)lroundf(d.memLoad));
+    gfxText(b, 270, 283, FxR15, 0xFFFFFFu, middle_right);
+    gfxTextFit(T("Memory","Memória","Memoria"), 90, 283, 80, FxR15, 0xAEB7BFu, middle_left);
+    gfxSeg(90, 300, 270, 300, 2, 2, 0xFFFFFFu, 44);
+    gfxSeg(90, 300, 90 + 180 * constrain(d.memLoad / 100, 0.0f, 1.0f), 300, 2, 2, 0xE9EDF0u);
+    gfxLayerSave(k);
+  }
+  for(int g = 0; g < 2; g++)
+  {
+    const int x = g ? 263 : 97; if(g && !d.hasGpu) continue;
+    gfxNeedle(x, 162, -135 + constrain(g ? ng : na, 0.0f, 100.0f) * 2.7f, 62, 13, 4.4f, 0xFF5A2Eu, 120);
+    gfxDot(x, 162, 8, 0x23272Cu); gfxDot(x - 1.5f, 160.5f, 4, 0x5B626Au);
+  }
+}
+
+static void drawHistory(const PcData &d, const float *hc, const float *hg, int count)
+{
+  gfxPhoto("bg_graphite", 0x20262Cu, 0x15191Du, 0x0B0D10u);
+  const float sl = slideNow(); char b[32], t[12];
+  for(int g = 0; g < 2; g++)
+  {
+    const int y1 = g ? 288 : 168, y0 = y1 - 64;
+    if(g && !d.hasGpu) { gfxText("GPU  —", CX, y0 - 16, FontSmall, 0x98A3ADu); continue; }
+    for(int i = 0; i < 3; i++) gfxRule(CX, y1 - i * 32, gfxRoundHalfWidth(y1 - i * 32 < CY ? y1 - i * 32 : y1, 22), 30);
+    history(g ? hg : hc, count, 40, 320, y0, y1, 100, g ? 0x6FB8FFu : 0xFF8A5Eu, 96, sl);
+    tempStr(t, sizeof(t), g ? d.gpuTemp : d.cpuTemp);
+    snprintf(b, sizeof(b), "%s  %d%%  %s", g ? "GPU" : "CPU", (int)lroundf(g ? d.gpuLoad : d.cpuLoad), t); gfxText(b, CX, y0 - 16, FontSmall, 0xFFFFFFu);
+  }
+  const int span = (HIST - 1) * feat.pcSecs;
+  if(span < 120) snprintf(b, sizeof(b), T("last %d s","últimos %d s","últimos %d s"), span); else snprintf(b, sizeof(b), T("last %d min","últimos %d min","últimos %d min"), span / 60);
+  gfxText(b, CX, 314, FxR15, 0xA6B0BAu);
+}
+
 void pcDraw()
 {
   lock();
@@ -419,6 +484,7 @@ void pcDraw()
   switch(feat.pcStyle)
   {
     case 1: drawGraph(d, hc, hg, count); break;
+    case 3: if(hist_) drawHistory(d, hc, hg, count); else drawGauges(d); break;
     case 2: drawTasks(d, hc, hg, hm, hn, count); break;
     default: drawRgb(d); break;
   }

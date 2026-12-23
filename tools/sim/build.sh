@@ -24,6 +24,6 @@ PK=../../pack/radar360-pack.bin
 [ obj/Fonts.o -nt $FW/Fonts.cpp ] || $CXX -O0 -c $FW/Fonts.cpp -o obj/Fonts.o &
 [ obj/Airports.o -nt $FW/Airports.cpp ] || $CXX -O0 -c $FW/Airports.cpp -o obj/Airports.o &
 wait
-SRC="sim.cpp $FW/Lang.cpp $FW/Gfx.cpp $FW/Pack.cpp $FW/Sky.cpp $FW/Clock.cpp $FW/Weather.cpp $FW/Flights.cpp $FW/Photos.cpp $FW/News.cpp $FW/Dmr.cpp $FW/Feat.cpp $FW/Horo.cpp $FW/Moon.cpp $FW/RadarCard.cpp $FW/Flags.cpp $FW/Pc.cpp $FW/NetName.cpp $FW/Quotes.cpp $FW/Wifi.cpp"
-$CXX -g -O0 $SRC obj/*.o -o sim -lpthread
+SRC="sim.cpp $FW/Lang.cpp $FW/Gfx.cpp $FW/Pack.cpp $FW/Sky.cpp $FW/Clock.cpp $FW/Weather.cpp $FW/Flights.cpp $FW/Photos.cpp $FW/News.cpp $FW/Dmr.cpp $FW/Feat.cpp $FW/Horo.cpp $FW/Moon.cpp $FW/RadarCard.cpp $FW/Flags.cpp $FW/Pc.cpp $FW/NetName.cpp $FW/Quotes.cpp $FW/Wifi.cpp $FW/NetView.cpp"
+$CXX ${SIMFLAGS:--g -O0} $SRC obj/*.o -o sim -lpthread
 echo "ok: tools/sim/sim"
