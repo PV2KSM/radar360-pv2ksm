@@ -28,7 +28,17 @@ void tlsUsePsram() { mbedtls_platform_set_calloc_free(tlsCalloc, tlsFree); }
 extern const uint8_t caBundleStart[] asm("_binary_x509_crt_bundle_start");
 extern const uint8_t caBundleEnd[] asm("_binary_x509_crt_bundle_end");
 
-static SemaphoreHandle_t tlsLock = nullptr;   // uma conexao TLS por vez (memoria interna)
+// Uma conexao TLS por vez (memoria interna). Semaforo binario, e nao mutex: segurando um mutex a tarefa de dados
+// ficava com a prioridade que herdou da rede ate o fim da conexao, e nada mais rodava no nucleo 0.
+static SemaphoreHandle_t tlsLock = nullptr;
+
+// O HTTPClient le os cabecalhos letra por letra e, se o servidor para no meio, fica girando sem dormir ate o tempo
+// limite: o nucleo 0 parava e o watchdog reiniciava o aparelho (visto nas cotacoes, v0.20 a v0.24). Aqui a espera dorme.
+template<class C> struct Sleepy : C
+{
+  int read() override { const int c = C::read(); if(c < 0) vTaskDelay(1); return c; }
+  int read(uint8_t *b, size_t n) override { return C::read(b, n); }
+};
 
 bool HttpBuf::reserve(size_t n)
 {
@@ -90,7 +100,7 @@ static int httpGetImpl(const char *url, HttpBuf &out, size_t maxLen, char *err, 
   // fragmentada: era o "sem memoria" da tela PC, que reservava 900 KB para um JSON de ~100 KB)
   if(!out.reserve(min(maxLen, (size_t)32 * 1024))) { setErr(err, errLen, T("out of memory","sem memória","sin memoria"), 0); return -101; }
   const bool tls = !strncmp(url, "https://", 8);
-  if(!tlsLock) tlsLock = xSemaphoreCreateMutex();
+  if(!tlsLock) { tlsLock = xSemaphoreCreateBinary(); xSemaphoreGive(tlsLock); }
   if(tls && !xSemaphoreTake(tlsLock, pdMS_TO_TICKS(30000))) { setErr(err, errLen, "ocupado", 0); return -102; }
   // A memoria da conexao anterior pode ainda estar sendo devolvida: espera um pouco antes de desistir.
   // (os buffers grandes do TLS vao para a PSRAM - tlsUsePsram - entao a folga interna pedida e pequena)
@@ -103,8 +113,8 @@ static int httpGetImpl(const char *url, HttpBuf &out, size_t maxLen, char *err, 
 
   int result;
   {
-    NetworkClientSecure secure;
-    NetworkClient plain;
+    Sleepy<NetworkClientSecure> secure;
+    Sleepy<NetworkClient> plain;
     if(tls) { secure.setCACertBundle(caBundleStart, caBundleEnd - caBundleStart); secure.setHandshakeTimeout(12); }
     HTTPClient http;
     http.setConnectTimeout(8000);

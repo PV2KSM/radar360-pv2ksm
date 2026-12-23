@@ -112,8 +112,25 @@ void featOrderFix(int count)
 
 static void featDropRemoved();
 
+// Resumo do que muda os dados baixados (lugar, mapas, filtros, assuntos, moedas)
+static uint32_t dataHash()
+{
+  uint32_t h = 2166136261u;
+  auto add = [&h](const void *p, size_t n) { const uint8_t *b = (const uint8_t *)p; for(size_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u; };
+  auto text = [&](const char *t) { add(t, strlen(t) + 1); };
+#define ADD(x) add(&feat.x, sizeof(feat.x))
+  ADD(lat); ADD(lon); ADD(mapSrc); text(feat.place);
+  ADD(fSource); ADD(fRadiusKm); ADD(fMinAlt); ADD(fMaxAlt); ADD(fMax); ADD(fStyle); ADD(fCenter); ADD(fTypes); ADD(fGround); text(feat.fIcao);
+  ADD(wZoom); ADD(wFrames); ADD(wStyle); ADD(wOwn); ADD(wLat); ADD(wLon); text(feat.wPlace);
+  ADD(nTopics); text(feat.nQuery); text(feat.nUrl);
+  text(feat.qLocal); ADD(qCount); for(int i = 0; i < feat.qCount && i < QUOTES_MAX; i++) text(feat.qItems[i]);
+#undef ADD
+  return h;
+}
+
 void featFromJson(JsonObjectConst o)
 {
+  const uint32_t before = dataHash();
   struct Drop { ~Drop() { featDropRemoved(); } } drop;   // vale tambem para o que chega pelo painel
   if(o["lat"].is<double>()) feat.lat = constrain(o["lat"].as<double>(), -85.0, 85.0);
   if(o["lon"].is<double>()) feat.lon = constrain(o["lon"].as<double>(), -180.0, 180.0);
@@ -201,7 +218,8 @@ void featFromJson(JsonObjectConst o)
   JsonObjectConst hh = o["horo"];
   if(!hh.isNull()) { num(hh, "signs", feat.hSigns, 0, 0x0FFF); num(hh, "theme", feat.hTheme, 0, 3); num(hh, "secs", feat.hSecs, 0, 120); flag(hh, "scores", feat.hScores); }
   if(feat.fMaxAlt < feat.fMinAlt) feat.fMaxAlt = feat.fMinAlt + 1000;
-  featGen = featGen + 1;
+  // So baixa tudo de novo se mudou algo que afeta os dados; trocar estilo, cor ou unidade nao mexe na rede
+  if(dataHash() != before) featGen = featGen + 1;
 }
 
 // Temas removidos na limpeza: quem usava um deles passa para o mais parecido que ficou
@@ -210,7 +228,6 @@ static void featDropRemoved()
   if(feat.cStyle == CLK_DECO_REMOVED || feat.cStyle == CLK_RADIO_REMOVED || feat.cStyle == CLK_AVCLOCK_REMOVED) feat.cStyle = CLK_REAL;
   if(feat.pStyle == PCLK_ARC_REMOVED || feat.pStyle == PCLK_GLASS_REMOVED) feat.pStyle = PCLK_FOOTER;
   if(feat.wCardStyle == 0 || feat.wCardStyle == 3 || feat.wCardStyle == 8) feat.wCardStyle = 1;
-  feat.wNowStyle = 0;   // "Simples" saiu do menu (continua so para o modo seguro)
 }
 
 void featLoad()

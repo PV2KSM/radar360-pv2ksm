@@ -18,7 +18,7 @@ struct HttpBuf
 // truncate=true guarda o que couber (feeds grandes) em vez de falhar.
 // Devolve o codigo HTTP (200 = ok) ou negativo em erro de rede.
 int httpGet(const char *url, HttpBuf &out, size_t maxLen, char *err = nullptr, size_t errLen = 0,
-            const char *accept = nullptr, bool truncate = false, uint32_t timeoutMs = 15000);
+            const char *accept = nullptr, bool truncate = false, uint32_t timeoutMs = 10000);
 
 const char *httpUserAgent();
 bool httpBusy();   // download em andamento (a tela alivia as animacoes para o Wi-Fi respirar)
