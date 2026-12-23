@@ -68,7 +68,7 @@ NetState netState() { return NET_CONNECTED; }
 bool netConnected() { return true; }
 bool netApActive() { return false; }
 bool netSetupMode() { return false; }
-String netSsid() { return "TERNET_EXT"; }
+String netSsid() { return "Casa_2G"; }
 String netIp() { return "192.168.0.42"; }
 String netApSsid() { return "Radar360-1A2B"; }
 int netRssi() { return -58; }
@@ -80,7 +80,7 @@ void netRequestScan() {}
 bool netScanRunning() { return false; }
 int netScanResults(const ScanEntry **out) {
   static ScanEntry e[9] = {
-    {"TERNET_EXT", -52, 6, true}, {"NET_VIZINHO_2G", -61, 11, true}, {"CLARO_WIFI_A3F1", -68, 1, true},
+    {"Casa_2G", -52, 6, true}, {"NET_VIZINHO_2G", -61, 11, true}, {"CLARO_WIFI_A3F1", -68, 1, true},
     {"VIVO-6620", -70, 6, true}, {"Claro_5G_guest", -74, 11, false}, {"AP-Escritorio", -78, 3, true},
     {"OI FIBRA 2.4", -80, 9, true}, {"Repetidor_Sala", -83, 6, true}, {"TP-LINK_7788", -88, 1, true}};
   *out = e; return 9;
