@@ -40,7 +40,7 @@ static Plane planes[MAX_PLANES];
 static int planeCount = 0;
 static uint32_t lastFetch = 0;
 static time_t dataTime = 0;
-static char status[64] = "Waiting for data…";
+static char status[64] = "";
 
 static uint16_t *mapImg = nullptr;     // 360x360 pronto
 static volatile bool mapReady = false;

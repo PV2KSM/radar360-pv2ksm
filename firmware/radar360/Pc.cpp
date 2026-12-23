@@ -26,7 +26,7 @@ static float hCpu[HIST], hGpu[HIST], hMem[HIST], hNet[HIST];
 static int hCount = 0;
 static uint32_t sampleAt = 0;      // millis da ultima amostra (para o grafico deslizar)
 static time_t lastSeen = 0;
-static char status[64] = "Set the PC address";
+static char status[64] = "";
 static char resolved[72] = "";   // ip:porta encontrado (mostrado no painel)
 static bool open_ = false;
 static uint32_t pollAt = 0;

@@ -45,12 +45,16 @@ const char *quotesStatus() { return status; }
 // Nomes em portugues dos codigos mais comuns (o resto usa o nome que a API manda)
 static const char *ptName(const char *c)
 {
-  static const char *const T[][2] = {
-    {"USD", "Dólar"}, {"EUR", "Euro"}, {"GBP", "Libra"}, {"JPY", "Iene"}, {"ARS", "Peso argentino"}, {"CAD", "Dólar canadense"},
-    {"AUD", "Dólar australiano"}, {"CHF", "Franco suíço"}, {"CNY", "Yuan"}, {"BTC", "Bitcoin"}, {"ETH", "Ethereum"},
-    {"LTC", "Litecoin"}, {"XRP", "XRP"}, {"DOGE", "Dogecoin"}, {"SOL", "Solana"}, {"BRL", "Real"}, {"MXN", "Peso mexicano"},
-    {"CLP", "Peso chileno"}, {"UYU", "Peso uruguaio"}, {"PYG", "Guarani"}, {"ILS", "Shekel"}, {"XAU", "Ouro"}, {"XAG", "Prata"}};
-  for(auto &t : T) if(!strcmp(t[0], c)) return t[1];
+  static const char *const N[][4] = {
+    {"USD", "US dollar", "Dólar", "Dólar"}, {"EUR", "Euro", "Euro", "Euro"}, {"GBP", "Pound", "Libra", "Libra"}, {"JPY", "Yen", "Iene", "Yen"},
+    {"ARS", "Argentine peso", "Peso argentino", "Peso argentino"}, {"CAD", "Canadian dollar", "Dólar canadense", "Dólar canadiense"},
+    {"AUD", "Australian dollar", "Dólar australiano", "Dólar australiano"}, {"CHF", "Swiss franc", "Franco suíço", "Franco suizo"},
+    {"CNY", "Yuan", "Yuan", "Yuan"}, {"BTC", "Bitcoin", "Bitcoin", "Bitcoin"}, {"ETH", "Ethereum", "Ethereum", "Ethereum"},
+    {"LTC", "Litecoin", "Litecoin", "Litecoin"}, {"XRP", "XRP", "XRP", "XRP"}, {"DOGE", "Dogecoin", "Dogecoin", "Dogecoin"}, {"SOL", "Solana", "Solana", "Solana"},
+    {"BRL", "Real", "Real", "Real"}, {"MXN", "Mexican peso", "Peso mexicano", "Peso mexicano"}, {"CLP", "Chilean peso", "Peso chileno", "Peso chileno"},
+    {"UYU", "Uruguayan peso", "Peso uruguaio", "Peso uruguayo"}, {"PYG", "Guarani", "Guarani", "Guaraní"}, {"ILS", "Shekel", "Shekel", "Shekel"},
+    {"XAU", "Gold", "Ouro", "Oro"}, {"XAG", "Silver", "Prata", "Plata"}};
+  for(auto &t : N) if(!strcmp(t[0], c)) return t[1 + uiLang];
   return nullptr;
 }
 

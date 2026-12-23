@@ -303,7 +303,7 @@ static const char *applyConfig(JsonObjectConst j, bool &reboot)
   }
   if(j["lang"].is<int>())
   {
-    const int l = j["lang"]; if(l >= 0 && l <= 2) { cfg.lang = (uint8_t)l; uiLang = cfg.lang; }
+    const int l = j["lang"]; if(l >= 0 && l <= 2 && l != cfg.lang) { cfg.lang = (uint8_t)l; uiLang = cfg.lang; featGen++; }   // busca de novo: avisos e nomes guardados saem no idioma novo
   }
   return nullptr;
 }
@@ -321,7 +321,7 @@ static void handlePostConfig(AsyncWebServerRequest *req, JsonVariant &json)
   netApplyTime();
   uiConfigChanged();
   if(reboot && !j["noReboot"].as<bool>()) scheduleReboot(1500);
-  sendOk(req, reboot ? T("Saved. Restarting to apply the network…","Salvo. Reiniciando para aplicar a rede…","Guardado. Reiniciando para aplicar la red…") : "Configurações salvas", reboot);
+  sendOk(req, reboot ? T("Saved. Restarting to apply the network…","Salvo. Reiniciando para aplicar a rede…","Guardado. Reiniciando para aplicar la red…") : T("Settings saved","Configurações salvas","Configuración guardada"), reboot);
 }
 
 static void handlePassword(AsyncWebServerRequest *req, JsonVariant &json)
@@ -330,7 +330,7 @@ static void handlePassword(AsyncWebServerRequest *req, JsonVariant &json)
   StateGuard guard;
   const char *user = json["user"] | "";
   const char *pass = json["pass"] | "";
-  if(strlen(user) < 1 || strlen(user) > 16) return sendErr(req, "Usuário deve ter de 1 a 16 caracteres");
+  if(strlen(user) < 1 || strlen(user) > 16) return sendErr(req, T("User must be 1 to 16 characters","Usuário deve ter de 1 a 16 caracteres","El usuario debe tener de 1 a 16 caracteres"));
   if(strlen(pass) < 6 || strlen(pass) > 32) return sendErr(req, T("Password must be 6 to 32 characters","Senha deve ter de 6 a 32 caracteres","La contraseña debe tener de 6 a 32 caracteres"));
   strlcpy(cfg.webUser, user, sizeof(cfg.webUser));
   strlcpy(cfg.webPass, pass, sizeof(cfg.webPass));

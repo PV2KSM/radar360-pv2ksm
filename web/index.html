@@ -477,7 +477,7 @@ async function loadCfg(){
   $('wuser').value=cfg.webUser;
   $('bright').value=cfg.bright;$('nightBright').value=cfg.nightBright;$('bv').textContent=cfg.bright+'%';$('nbv').textContent=cfg.nightBright+'%';
   $('nightOn').checked=cfg.nightOn;$('nightStart').value=mm(cfg.nightStart);$('nightEnd').value=mm(cfg.nightEnd);
-  $('rotation').value=cfg.rotation;$('cycleSecs').value=cfg.cycleSecs;$('showSeconds').checked=cfg.showSeconds;$('cpuMhz').value=cfg.cpuMhz||240;$('cpuAuto').checked=!!cfg.cpuAuto;$('lcdTurbo').checked=cfg.lcdTurbo>0;var _up=new URLSearchParams(location.search);LANG=_up.has('lang')?+_up.get('lang'):(+cfg.lang||0);$('lang').value=LANG;applyI18n();$('lang').onchange=function(){location.search='?lang='+this.value};
+  $('rotation').value=cfg.rotation;$('cycleSecs').value=cfg.cycleSecs;$('showSeconds').checked=cfg.showSeconds;$('cpuMhz').value=cfg.cpuMhz||240;$('cpuAuto').checked=!!cfg.cpuAuto;$('lcdTurbo').checked=cfg.lcdTurbo>0;LANG=+cfg.lang||0;$('lang').value=LANG;applyI18n();document.documentElement.lang=['en','pt-BR','es'][LANG];$('lang').onchange=async function(){try{await api('/api/config',{lang:+this.value});location.replace(location.pathname)}catch(e){toast(_t('Erro: ')+e.message);this.value=LANG}};
   hostHint();
 }
 const hostHint=()=>$('hostHint').textContent='http://'+($('host').value||'radar')+'.local';
@@ -623,7 +623,7 @@ $('clearMap').onclick=()=>post('/api/features',{clearMapCache:true});
 
 // Busca de cidade (OpenStreetMap Nominatim)
 $('cityGo').onclick=async()=>{const q=$('citySearch').value.trim();if(!q)return;
-  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=en&q='+encodeURIComponent(q));const a=await r.json();
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language='+['en','pt-BR','es'][LANG]+'&q='+encodeURIComponent(q));const a=await r.json();
     const box=$('cityRes');box.style.display=a.length?'block':'none';if(!a.length)toast(_t('Nada encontrado'));
     box.innerHTML=a.map((x,i)=>`<div class="net" data-i="${i}"><span>${x.display_name.replace(/</g,'&lt;')}</span></div>`).join('');
     box.querySelectorAll('.net').forEach(e=>e.onclick=()=>{const x=a[+e.dataset.i];val('lat',(+x.lat).toFixed(5));val('lon',(+x.lon).toFixed(5));val('place',(x.name||x.display_name.split(',')[0]).slice(0,48));box.style.display='none';mapSet(+x.lat,+x.lon)})}
@@ -674,7 +674,7 @@ $('photoSend').onclick=async()=>{const fs=[...$('photoFiles').files];if(!fs.leng
 // Busca de cidade para o clima
 $('wOwn').onchange=e=>$('wLocBox').style.display=e.target.checked?'block':'none';
 $('wGo').onclick=async()=>{const q=$('wSearch').value.trim();if(!q)return;
-  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=en&q='+encodeURIComponent(q));const a=await r.json();
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language='+['en','pt-BR','es'][LANG]+'&q='+encodeURIComponent(q));const a=await r.json();
     const box=$('wRes');box.style.display=a.length?'block':'none';if(!a.length)toast(_t('Nada encontrado'));
     box.innerHTML=a.map((x,i)=>`<div class="net" data-i="${i}"><span>${x.display_name.replace(/</g,'&lt;')}</span></div>`).join('');
     box.querySelectorAll('.net').forEach(e=>e.onclick=()=>{const x=a[+e.dataset.i];val('wLat',(+x.lat).toFixed(5));val('wLon',(+x.lon).toFixed(5));val('wPlace',(x.name||x.display_name.split(',')[0]).slice(0,48));box.style.display='none';autoSave('weather',50)})}

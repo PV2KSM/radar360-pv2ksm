@@ -203,6 +203,8 @@ static void lookupOne()
         else strlcpy(w.place, city[0] ? city : country, sizeof(w.place));
         w.id = r["id"] | 0;
         flagCountryByName(country, w.cc, w.country, sizeof(w.country));
+        if(uiLang == LANG_EN) strlcpy(w.country, country, sizeof(w.country));
+        else if(!city[0] && w.country[0]) strlcpy(w.place, w.country, sizeof(w.place));   // RadioID responde o pais em ingles
       }
     }
   }

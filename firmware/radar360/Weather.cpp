@@ -42,7 +42,7 @@ static time_t frameTime[MAX_FRAMES];
 static volatile int frameCount = 0;
 static uint32_t radarFetchAt = 0;
 static uint32_t radarGen = 0;
-static char radarStatus[64] = "Preparing the radar…";
+static char radarStatus[64] = "";
 static int radarFails = 0;   // falhas seguidas: so mostra o erro depois de algumas
 static bool cardsShown = true;
 static uint32_t radarTimeStampSeen = 0;

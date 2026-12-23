@@ -162,9 +162,9 @@ static int httpGetImpl(const char *url, HttpBuf &out, size_t maxLen, char *err, 
           if(sinceYield >= 8192) { sinceYield = 0; vTaskDelay(1); }
         }
         if(noMem) { setErr(err, errLen, T("out of memory","sem memória","sin memoria"), 0); result = -101; }
-        else if(overflow) { setErr(err, errLen, "resposta grande demais", 0); result = -104; }
-        else if(timedOut && !out.len) { setErr(err, errLen, "tempo esgotado", 0); result = -107; }
-        else if(!out.len) { setErr(err, errLen, "resposta vazia", 0); result = -105; }
+        else if(overflow) { setErr(err, errLen, T("response too large","resposta grande demais","respuesta demasiado grande"), 0); result = -104; }
+        else if(timedOut && !out.len) { setErr(err, errLen, T("timed out","tempo esgotado","tiempo agotado"), 0); result = -107; }
+        else if(!out.len) { setErr(err, errLen, T("empty response","resposta vazia","respuesta vacía"), 0); result = -105; }
         else result = 200;
       }
       http.end();

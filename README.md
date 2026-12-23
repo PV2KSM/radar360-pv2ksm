@@ -5,7 +5,7 @@
 **Open firmware for the GeekMagic "Radar 360" round display (ESP32-S3)**
 A smart desk companion: live flight radar, animated rain radar, weather, news, currency quotes, moon phase, horoscope, PC monitor, DMR dashboard, Wi-Fi tools and more — all on a 360×360 round screen, configured from a password‑protected web panel, updated over the air.
 
-![Version](https://img.shields.io/badge/firmware-v0.24.0-2ba864)
+![Version](https://img.shields.io/badge/firmware-v0.24.1-2ba864)
 ![Platform](https://img.shields.io/badge/platform-ESP32--S3-informational)
 ![Display](https://img.shields.io/badge/display-GC9B71%20360%C3%97360-blue)
 ![Languages](https://img.shields.io/badge/UI-EN%20%7C%20PT%20%7C%20ES-success)
