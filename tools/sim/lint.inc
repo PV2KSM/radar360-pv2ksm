@@ -50,6 +50,9 @@ static void allScreens(const char *sfx, bool details)
   auto N = [&](const char *a) { static char b[80]; snprintf(b, sizeof(b), "%s%s", a, sfx); return b; };
   simMillis += 5000;
   for(int st : {(int)CLK_REAL, (int)CLK_CHRONO, (int)CLK_XMAS}) { feat.cStyle = st; simScreen = SCR_CLOCK; shot(N(st == CLK_REAL ? "relogio_ceu" : st == CLK_CHRONO ? "relogio_crono" : "relogio_natal"), [] { clockDraw(); }); }
+  // relogios animados; as palhetas aceitam qualquer texto (cada letra e um cartao)
+  for(int st = CLK_NEWYEAR; st < CLK_COUNT; st++) { feat.cStyle = st; char z[40]; snprintf(z, sizeof(z), "relogio_%d%s", st, sfx); shot(z, [] { clockDraw(); }); }
+  feat.cStyle = CLK_REAL;
   simScreen = SCR_WX_NOW; shot(N("agora"), [] { weatherDrawNow(); });
   simScreen = SCR_WX_HOURS; shot(N("horas"), [] { weatherDrawHours(); });
   simScreen = SCR_WX_DAYS; shot(N("dias"), [] { weatherDrawDays(); });
@@ -73,7 +76,7 @@ static void allScreens(const char *sfx, bool details)
 
 static int lint(bool saveAll)
 {
-  lintSave = saveAll;
+  lintSave = saveAll; feat.autoDates = false;
   auto rd = [](const char *f) { std::ifstream in(simDir + "/data/" + f, std::ios::binary); std::stringstream ss; ss << in.rdbuf(); return ss.str(); };
   overrideData["json/last"] = rd("quotes_last.json"); overrideData["json/daily"] = rd("quotes_daily.json");
   feat.scrQuotes = feat.scrWifi = feat.scrPc = true; feat.pFade = false; feat.pWxPop = false; feat.nUrgent = false; strlcpy(feat.pcHost, "192.168.0.10", sizeof(feat.pcHost));
@@ -95,6 +98,15 @@ static int lint(bool saveAll)
     overrideData["open-meteo"] = bigWeather(codes[c], temps[t], 0); featGen++; simMillis += 3600000; weatherWork(); simMillis += 5000;
     char s[32]; snprintf(s, sizeof(s), "_x%d_%d", codes[c], (int)temps[t]); allScreens(s, false);
   }
+  // modelos da hora em cada fundo, em horas que mudam a largura e a posicao dos textos
+  const int hm[][2] = {{0, 0}, {5, 27}, {12, 0}, {13, 45}, {17, 32}, {18, 29}, {20, 8}, {21, 21}, {23, 57}};
+  for(uint8_t l : {0, 1, 2}) for(int st : {0, 14, 15, 16, 17, 18, 19}) for(int m = 0; m < HM_COUNT; m++) for(const auto &h : hm)
+  {
+    uiLang = l; feat.uTemp = l == 0; feat.cStyle = st; feat.hModel = m; simNow = local(2026, 9, 23, h[0], h[1], 44); simMillis += 61000;
+    char z[40]; snprintf(z, sizeof(z), "hora_f%d_m%d_%02d%02d", st, m, h[0], h[1]); simScreen = SCR_CLOCK; shot(z, [] { clockDraw(); });
+  }
+  // contagem e virada do ano
+  feat.hModel = 0; for(uint8_t l : {0, 1, 2}) { uiLang = l; simNow = local(2026, 12, 30, 9, 1, 0); artDemo(); for(int k = 0; k < 30; k++) { simMillis += 1000; char z[32]; snprintf(z, sizeof(z), "virada%d", k); shot(z, [] { clockDraw(); }); } simMillis += 20000; }
   overrideData.erase("open-meteo");
   printf("%d textos conferidos: %d com problema, %d cortados com reticencias\n", lintTexts, lintBad, lintCut);
   return lintBad;

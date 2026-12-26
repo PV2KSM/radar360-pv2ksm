@@ -9,6 +9,9 @@
 #include "Weather.h"
 #include "Pack.h"
 #include "Moon.h"
+#include "ClockArt.h"
+#include "Crash.h"
+#include "ClockHour.h"
 #include <time.h>
 #include <math.h>
 
@@ -33,7 +36,8 @@ static const char *const mon3[3][12] = {
   {"jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"},
   {"ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"}};
 static const char *const STYLE_NAMES[] = {"Céu", "Clássico", "Anel 24 h", "Minimal", "Cockpit", "Simples",
-  "Art Déco", "Relógio de bolso", "Rádio valvulado", "Relógio de bordo", "Altímetro", "Horizonte artificial", "Bússola HSI", "Cronógrafo", "Natal"};
+  "Art Déco", "Relógio de bolso", "Rádio valvulado", "Relógio de bordo", "Altímetro", "Horizonte artificial", "Bússola HSI", "Cronógrafo", "Natal",
+  "Ano Novo", "Terra", "Buraco negro", "Aurora", "Fogueira", "Válvulas Nixie", "Palhetas", "Engrenagens"};
 
 const char *clockStyleName(uint8_t s) { return s < CLK_COUNT ? STYLE_NAMES[s] : "?"; }
 
@@ -51,7 +55,6 @@ static uint32_t tempColor(float t)
   return mixc(0xFFC857u, 0xFF6B6Bu, (t - 22) / 12.0f);
 }
 
-struct Now { struct tm t; bool valid; WxNow w; bool wx; };
 static Now snap()
 {
   Now n;
@@ -75,24 +78,44 @@ static void longDate(char *b, size_t n, const Now &w)
   else snprintf(b, n, "%s, %d de %s", WEEKDAYS[uiLang][w.t.tm_wday], w.t.tm_mday, MONTHS[uiLang][w.t.tm_mon]);
 }
 
+static void shortDate(char *b, size_t n, const Now &w)
+{
+  if(uiLang == LANG_EN) snprintf(b, n, "%s, %s %d", wd3[0][w.t.tm_wday], MONTHS[0][w.t.tm_mon], w.t.tm_mday);
+  else snprintf(b, n, "%s, %d de %s", wd3[uiLang][w.t.tm_wday], w.t.tm_mday, MONTHS[uiLang][w.t.tm_mon]);
+}
+
 // ---- Ceu: foto do tempo e da hora de agora ----
 static void drawReal(const Now &n)
 {
   skyDraw(true, SKY_CLOCK);
   char b[64];
-  const int on = n.valid && cfg.showSeconds ? n.t.tm_sec : -1;
-  for(int i = 0; i < 60; i++) gfxTick(CX, CY, i % 5 ? 170 : 166, 175, i * 6, i % 5 ? 1.2f : 2.2f, 0xFFFFFFu, i <= on ? 240 : 88);
+  const int on = n.valid && cfg.showSeconds ? n.t.tm_sec : -1; const bool rim = n.valid && hourOnRim(), stack = feat.hModel == HM_STACK || feat.hModel == HM_OUTLINE;
+  if(!rim) for(int i = 0; i < 60; i++) gfxTick(CX, CY, i % 5 ? 170 : 166, 175, i * 6, i % 5 ? 1.2f : 2.2f, 0xFFFFFFu, i <= on ? 240 : 88);
   if(netConnected()) longDate(b, sizeof(b), n);
   else strlcpy(b, netApActive() ? T("Setup mode","Modo configuração","Modo configuración") : T("No network","Sem rede","Sin red"), sizeof(b));
-  gfxTextShadowFit(b, CX, 84, 250, FontSmall, netConnected() ? 0xFFFFFFu : 0xFFD65Au);
-  if(n.valid) snprintf(b, sizeof(b), "%02d:%02d", n.t.tm_hour, n.t.tm_min); else strlcpy(b, "--:--", sizeof(b));
-  gfxTextShadow(b, CX, 150, FxClockXL, 0xFFFFFFu);
+  const uint32_t dc = netConnected() ? 0xFFFFFFu : 0xFFD65Au;
+  if(rim)
+  {
+    // ponteiros e anel ocupam a borda: data e temperatura vao para dentro, longe das marcas
+    const bool ring = feat.hModel == HM_RING;
+    if(netConnected() && n.valid)
+    {
+      if(ring) { if(uiLang == LANG_EN) snprintf(b, sizeof(b), "%s, %s %d", wd3[0][n.t.tm_wday], mon3[0][n.t.tm_mon], n.t.tm_mday); else snprintf(b, sizeof(b), "%s, %d %s", wd3[uiLang][n.t.tm_wday], n.t.tm_mday, mon3[uiLang][n.t.tm_mon]); }
+      else shortDate(b, sizeof(b), n);
+    }
+    gfxTextShadowFit(b, CX, ring ? 170 : 112, ring ? 140 : 206, ring ? FxR15 : FontSmall, dc);
+    if(n.wx) { char t1[40]; strlcpy(t1, weatherConditionShort(n.w.code), sizeof(t1)); snprintf(b, sizeof(b), "%d°  %s", uT(n.w.temp), t1); gfxTextShadowFit(b, CX, ring ? 194 : 250, ring ? 140 : 180, ring ? FxR15 : FontSmall, 0xFFFFFFu); }
+    hourDraw(HS_SKY, n.t, true); return;
+  }
+  if(stack && netConnected() && n.valid && gfxTextWidth(b, FontSmall) > 236) shortDate(b, sizeof(b), n);
+  gfxTextShadowFit(b, CX, stack ? 74 : 84, stack ? 236 : 250, FontSmall, dc);
+  hourDraw(HS_SKY, n.t, n.valid);
   if(!n.wx) return;
   snprintf(b, sizeof(b), "%d°", uT(n.w.temp));
-  gfxTextShadow(b, CX + 4, 270, FxR40, 0xFFFFFFu);
+  gfxTextShadow(b, CX + 4, stack ? 277 : 270, FxR40, 0xFFFFFFu);
   char t1[40], t2[48];
   if(!weatherAlert(t1, sizeof(t1), t2, sizeof(t2))) strlcpy(t1, weatherConditionShort(n.w.code), sizeof(t1));
-  gfxTextShadowFit(t1, CX, 308, 220, FontSmall, 0xFFFFFFu);
+  gfxTextShadowFit(t1, CX, stack ? 312 : 308, stack ? 210 : 220, FontSmall, 0xFFFFFFu);
 }
 
 // ---- Cronografo: submostradores com umidade e temperatura ----
@@ -151,19 +174,13 @@ static void drawXmas(const Now &n)
 {
   const uint32_t ms = millis();
   char b[64];
-  uint32_t k = gfxHash(gfxHash(gfxHash(gfxHash(1, "natal"), n.valid ? n.t.tm_yday * 1440 + n.t.tm_hour * 60 + n.t.tm_min : -1), uiLang), netConnected());
+  uint32_t k = gfxHash(gfxHash(1, "natal"), n.valid ? n.t.tm_yday * 24 + n.t.tm_hour : -1);
   if(!gfxLayer(k))
   {
     gfxPhoto("bg_xmas", 0x0A1230u, 0x20305Cu, 0xB8C4DCu);
     gfxGlow(252, 48, 60, 0xC9D8FFu, (uint8_t)(10 + skyMoonIllum() * 80));
     moonDisc(252, 48, 19, skyMoonAge(), true);
     gfxShade(228, LCD_H, 0x04070Bu, 0, 165);
-    if(n.valid) snprintf(b, sizeof(b), "%02d:%02d", n.t.tm_hour, n.t.tm_min); else strlcpy(b, "--:--", sizeof(b));
-    gfxTextShadow(b, CX, 278, FxClockL, 0xFFFFFFu);
-    if(!netConnected()) strlcpy(b, T("No network","Sem rede","Sin red"), sizeof(b));
-    else if(uiLang == LANG_EN) snprintf(b, sizeof(b), "%s, %s %d", wd3[0][n.t.tm_wday], MONTHS[0][n.t.tm_mon], n.t.tm_mday);
-    else snprintf(b, sizeof(b), "%s, %d de %s", wd3[uiLang][n.t.tm_wday], n.t.tm_mday, MONTHS[uiLang][n.t.tm_mon]);
-    gfxTextShadowFit(b, CX, 325, 190, FxR15, 0xFFFFFFu);
     gfxLayerSave(k);
   }
   // treno: cruza o ceu a cada 30 s; as arvores (mais escuras que o ceu) ficam na frente
@@ -198,6 +215,12 @@ static void drawXmas(const Now &n)
     const float x = fmodf(rnd01(i + 900) * 380 + sinf(ms / (1700.0f + i * 20) + i) * 12 + ms * 0.004f, 380) - 10, y = fmodf(rnd01(i + 400) * 380 + ms * v, 380) - 10;
     gfxDot(x, y, z < 0.85f ? 0.7f + z * 1.1f : 2.6f, 0xFFFFFFu, z < 0.85f ? 200 : 90);
   }
+  const bool rim = hourOnRim(); if(!rim) hourDraw(HS_XMAS, n.t, n.valid);
+  if(!netConnected()) strlcpy(b, T("No network","Sem rede","Sin red"), sizeof(b));
+  else if(!n.valid) strlcpy(b, T("Waiting for time…","Aguardando a hora…","Esperando la hora…"), sizeof(b));
+  else shortDate(b, sizeof(b), n);
+  gfxTextShadowFit(b, CX, hourSubY(325, n.t), 190, FxR15, 0xFFFFFFu);
+  if(rim) hourDraw(HS_XMAS, n.t, n.valid);
 }
 
 // ---- Classico (mostrador dourado) ----
@@ -529,10 +552,38 @@ static void drawSimple(const Now &n)
   else gfxText(T("Waiting for time…","Aguardando a hora…","Esperando la hora…"), CX, 250, FontBody, C_MUTED);
 }
 
+// Datas: Natal (18 a 26/12), Ano Novo (27/12 a 1/1) e festa junina (12 a 29/6; so em portugues e espanhol)
+static int dateOf(const struct tm &t)
+{
+  if(t.tm_mon == 11 && t.tm_mday >= 18) return t.tm_mday <= 26 ? 2 : 3;
+  if(t.tm_mon == 0 && t.tm_mday == 1) return 3;
+  if(t.tm_mon == 5 && t.tm_mday >= 12 && t.tm_mday <= 29 && uiLang != LANG_EN) return 1;
+  return 0;
+}
+static uint16_t periodOf(const struct tm &t) { const int d = dateOf(t); return d ? (uint16_t)((t.tm_year + 1900 - (t.tm_mon == 0)) * 4 + d) : 0; }   // 1/1 ainda e a epoca do ano que passou
+uint16_t clockDatePeriod() { if(!netTimeValid()) return 0; const time_t now = time(nullptr); struct tm t; localtime_r(&now, &t); return periodOf(t); }
+
+uint8_t clockStyle()
+{
+  if(artDemoOn()) return CLK_NEWYEAR;
+  if(!feat.autoDates || crashSafeMode()) return feat.cStyle;
+  static const uint8_t BY[4] = {0, CLK_FIRE, CLK_XMAS, CLK_NEWYEAR}; const uint16_t p = clockDatePeriod();
+  return p && p != feat.dateSkip ? BY[p & 3] : feat.cStyle;
+}
+
+bool clockCalls()
+{
+  if(artDemoOn()) return true;
+  if(clockStyle() != CLK_NEWYEAR || !netTimeValid()) return false;
+  const time_t now = time(nullptr); struct tm t; localtime_r(&now, &t); return artNewYearNow(t) && (t.tm_mon == 11 || t.tm_min < 2);
+}
+
 void clockDraw()
 {
-  const Now n = snap();
-  switch(feat.cStyle)
+  const Now n = snap(); const uint8_t style = clockStyle();
+  if(artIs(style)) { artDraw(style, n); return; }
+  artTrim();   // saiu de um relogio animado: devolve a memoria dele
+  switch(style)
   {
     case CLK_CLASSIC: drawClassic(n); break;
     case CLK_RING: drawRing(n); break;
@@ -551,9 +602,10 @@ void clockDraw()
 
 uint32_t clockFrameMs()
 {
-  switch(feat.cStyle)
+  const uint8_t style = clockStyle(); if(artIs(style)) return artFrameMs(style);
+  switch(style)
   {
-    case CLK_REAL: return skyFrameMs();
+    case CLK_REAL: { const uint32_t f = skyFrameMs(); return feat.hModel == HM_HANDS && cfg.showSeconds ? (f ? min(f, (uint32_t)200) : 200) : f; }
     case CLK_CHRONO: return cfg.showSeconds ? 200 : 0;
     case CLK_XMAS: return 60;        // neve
     case CLK_ATTITUDE: return 80;    // horizonte balancando

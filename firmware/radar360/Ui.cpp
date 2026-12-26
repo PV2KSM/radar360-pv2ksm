@@ -14,6 +14,7 @@
 #include "Crash.h"
 #include "Http.h"
 #include "Clock.h"
+#include "ClockArt.h"
 #include "Horo.h"
 #include "Moon.h"
 #include "Pc.h"
@@ -218,7 +219,7 @@ static bool fullArt(uint8_t id)
 {
   switch(id)
   {
-    case SCR_CLOCK: return feat.cStyle != CLK_SIMPLE;
+    case SCR_CLOCK: return clockStyle() != CLK_SIMPLE;
     case SCR_FLIGHTS: return feat.fLook == 0;
     case SCR_WX_NOW: return feat.wNowStyle == 0;
     case SCR_WX_HOURS: return feat.wHoursStyle == 3;
@@ -599,6 +600,10 @@ void uiTick()
   if(msgNew) { msgNew = false; dirty = true; }
   if(msgUntil && (int32_t)(now - msgUntil) >= 0) { msgUntil = 0; dirty = true; }
   if(now - lastBrightCheck > 5000) { lastBrightCheck = now; applyBrightness(false); }
+
+  // Virada do ano (ou a demonstracao): volta para o relogio e fica nele
+  if(!qrOpen && otaPct < 0 && clockCalls()) { if(current != SCR_CLOCK) go(SCR_CLOCK); lastActivity = now; }
+  if(current != SCR_CLOCK) { static uint32_t trimAt = 0; if(now - trimAt > 5000) { trimAt = now; artTrim(); } }   // relogio animado fora da tela: devolve a memoria
 
   // Troca automatica de tela (pausada nos detalhes de voo e QR)
   if(cfg.cycleSecs && !cyclePaused && !qrOpen && otaPct < 0 && !flightsInDetail() && now - lastActivity >= cfg.cycleSecs * 1000UL)

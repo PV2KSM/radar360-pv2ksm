@@ -494,8 +494,10 @@ static ImgSlot slots[5];
 static uint16_t *layerBuf = nullptr;
 static uint32_t layerKey = 0;
 
+void artTrim();
 void gfxTrimCaches(bool all)
 {
+  artTrim();   // relogios animados fora de uso (ClockArt)
   if(all && layerBuf) { heap_caps_free(layerBuf); layerBuf = nullptr; layerKey = 0; }
   uint32_t now = millis();
   for(auto &s : slots)

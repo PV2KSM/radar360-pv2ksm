@@ -15,6 +15,7 @@
 
 #define PROGMEM
 #define PI 3.14159265358979f
+#define TWO_PI 6.283185307179586476925286766559
 #define DEG_TO_RAD 0.017453292519943295f
 #define RAD_TO_DEG 57.29577951308232f
 template<class A, class B> static inline auto min(A a, B b) -> typename std::decay<decltype(a < b ? a : b)>::type { return a < b ? a : b; }

@@ -5,7 +5,7 @@
 #include <Arduino.h>
 
 #define PACK_NEEDED  2       // versao minima do pacote que este firmware entende
-#define PACK_WANTED  3       // versao com as fotos e os mostradores realistas (com a 2 os temas novos ficam sem imagem)
+#define PACK_WANTED  4       // versao com os relogios animados e os modelos da hora (com uma anterior eles ficam sem imagem)
 #define PACK_SUBTYPE 0x40    // subtipo da particao "assets" (partitions.csv)
 
 bool packBegin();

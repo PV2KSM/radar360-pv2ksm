@@ -14,6 +14,7 @@ bool flightsShortPress();       // no modo detalhes: proximo aviao (true = trata
 bool flightsInDetail();
 void flightsClose();
 int  flightsCount();
+bool flightsNearest(char *a, size_t na, char *b, size_t nb);   // voo mais perto: "TAM3204" / "A320 12 KM"; pede dados a cada minuto
 const char *flightsStatus();
 const char *flightsSources(char *b, size_t n);   // "adsb.fi ok · adsb.lol ok"
 bool flightsStep(int d);   // nos detalhes: aviao anterior (-1) / proximo (+1)

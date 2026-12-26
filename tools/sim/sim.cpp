@@ -59,6 +59,7 @@ void displaySetRotation(uint8_t) {}
 const uint16_t *displayFrame() { return (const uint16_t *)canvas.getBuffer(); }
 
 // ---- Config / rede / UI ----
+bool crashSafeMode() { return false; }
 Config cfg;
 void configLoad() {}
 void configSave() {}
@@ -223,8 +224,11 @@ static std::string lhmJson(int k, bool gpu = true)
   return s;
 }
 #include "Lang.h"
+#include "ClockArt.h"
+#include "ClockHour.h"
 #include "stress.inc"
 #include "lint.inc"
+#include "anim.inc"
 
 int main(int argc, char **argv)
 {
@@ -245,6 +249,8 @@ int main(int argc, char **argv)
   weatherBegin(); flightsBegin(); newsBegin(); dmrBegin(); photosBegin();
 
   if(only == "lint" || only == "novas") { const int bad = lint(only == "novas"); fflush(stdout); _exit(bad ? 1 : 0); }
+  if(only == "relogios" || only == "modelos" || only == "filme" || only == "virada") { anim(only, argc, argv); fflush(stdout); _exit(0); }
+  if(only == "wpsd") { uiLang = getenv("R360_LANG") ? atoi(getenv("R360_LANG")) : 1; wpsd(); fflush(stdout); _exit(0); }
   if(only == "stress") { stress(); fflush(stdout); _exit(0); }
   if(only == "prof")
   {

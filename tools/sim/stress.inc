@@ -145,6 +145,20 @@ static void drawAll(int &count)
   for(int st = 0; st < 4; st++) for(int d = 0; d < 3; d++) { feat.uTemp = d & 1; feat.uWind = st; uiLang = d; feat.wHoursStyle = st; feat.wDaysStyle = d; simScreen = SCR_WX_HOURS; weatherDrawHours(); simScreen = SCR_WX_DAYS; weatherDrawDays(); count += 2; }
   feat.wHoursStyle = 0; feat.wDaysStyle = 0;
   for(int st = 0; st < CLK_COUNT; st++) { feat.cStyle = st; simScreen = SCR_CLOCK; clockDraw(); count++; }
+  // relogios animados e modelos da hora: trocas ao acaso, saltos no tempo, memoria solta no meio, datas e virada
+  {
+    const time_t keep = simNow; uint32_t z = 12345; auto R = [&](int n) { z = z * 1103515245u + 12345; return (int)((z >> 8) % n); };
+    static bool first = true; const int turns = first ? 2500 : 10; first = false;   // a parte demorada roda uma vez so
+    for(int k = 0; k < turns; k++)
+    {
+      if(R(4) == 0) feat.cStyle = R(3) ? CLK_NEWYEAR + R(CLK_COUNT - CLK_NEWYEAR) : R(CLK_COUNT);
+      if(R(3) == 0) feat.hModel = R(HM_COUNT); if(R(9) == 0) feat.earthMode = R(2); if(R(9) == 0) feat.hColor = R(0xFFFFFF); if(R(12) == 0) uiLang = R(3);
+      if(R(15) == 0) { static const int D[][3] = {{12, 31, 23}, {1, 1, 0}, {12, 24, 20}, {6, 24, 19}, {2, 29, 12}, {9, 23, 5}}; const int *d = D[R(6)]; simNow = local(d[0] == 2 ? 2028 : 2026, d[0], d[1], d[2], R(3) ? 59 : R(60), R(60)); }
+      if(R(20) == 0) feat.autoDates = R(2); if(R(200) == 0) artDemo(); if(R(30) == 0) { simMillis += 6000; gfxTrimCaches(R(2)); }
+      const int ms = R(10) ? 40 + R(200) : R(90000); simMillis += ms; simNow += (ms + R(1000)) / 1000; clockStyle(); clockFrameMs(); clockCalls(); clockDraw(); count++;
+    }
+    simNow = keep; feat.hModel = 0; feat.hColor = 0xFFFFFF; feat.autoDates = false; feat.earthMode = 0; uiLang = 1; simMillis += 60000;
+  }
   simScreen = SCR_WX_NOW;
   for(int s = 0; s < 2; s++) { feat.wNowStyle = s; weatherOpen(); simMillis += 300; weatherDrawNow(); simMillis += 900; weatherDrawNow(); count += 2; }
   weatherOpen(); simMillis += 200; weatherDrawHours(); simMillis += 900; weatherDrawHours();

@@ -22,6 +22,8 @@
 #include <ArduinoJson.h>
 #include <Update.h>
 #include "Pack.h"
+#include "Clock.h"
+#include "ClockArt.h"
 #include <LittleFS.h>
 #include <WiFi.h>
 #include <esp_system.h>
@@ -112,6 +114,7 @@ static void handleStatus(AsyncWebServerRequest *req)
   d["screen"] = uiCurrent();
   d["screenName"] = uiScreenName(uiCurrent());
   d["screenOn"] = uiScreenOn();
+  { StateGuard g; const uint8_t cs = clockStyle(); d["clockStyle"] = cs; d["clockAuto"] = cs != feat.cStyle; }
   d["brightness"] = uiBrightnessNow();
   d["resetReason"] = resetReasonText();
   d["lastCrash"] = crashLastSummary();
@@ -602,8 +605,8 @@ static void packDoneHandler(AsyncWebServerRequest *req)
   if(!pkAuthed) { req->requestAuthentication(REALM, true); return; }
   if(pkFailed || !pkDone)
   {
-    if(pkErased) { scheduleReboot(4000); String m = String(pkError[0] ? pkError : "Envio incompleto") + ". Reiniciando sem pacote; envie de novo."; return sendErr(req, m.c_str()); }
-    return sendErr(req, pkError[0] ? pkError : "Envio incompleto");
+    if(pkErased) { scheduleReboot(4000); String m = String(pkError[0] ? pkError : T("Incomplete upload","Envio incompleto","Envío incompleto")) + T(". Restarting without the package; send it again.",". Reiniciando sem pacote; envie de novo.",". Reiniciando sin paquete; envíalo de nuevo."); return sendErr(req, m.c_str()); }
+    return sendErr(req, pkError[0] ? pkError : T("Incomplete upload","Envio incompleto","Envío incompleto"));
   }
   scheduleReboot(1200);
   sendOk(req, T("Visual package saved. Restarting…","Pacote visual gravado. Reiniciando…","Paquete visual grabado. Reiniciando…"), true);
@@ -629,7 +632,7 @@ static void handleReboot(AsyncWebServerRequest *req)
 static void handleFactory(AsyncWebServerRequest *req, JsonVariant &json)
 {
   if(!authed(req)) return;
-  if(strcmp(json["confirm"] | "", "RESET")) return sendErr(req, "Confirmação necessária");
+  if(strcmp(json["confirm"] | "", "RESET")) return sendErr(req, T("Confirmation required","Confirmação necessária","Confirmación necesaria"));
   configFactoryReset();
   scheduleReboot(1000);
   sendOk(req, T("Factory reset done. Restarting in setup mode…","Padrão de fábrica restaurado. Reiniciando no modo configuração…","Restablecido de fábrica. Reiniciando en modo configuración…"), true);
@@ -659,7 +662,7 @@ static void handlePostFeatures(AsyncWebServerRequest *req, JsonVariant &json)
   if(json["clearMapCache"] | false) mapCacheClearLater();   // quem limpa e a tarefa de dados (pode estar usando o cache)
   const bool ok = featSave();
   uiConfigChanged();
-  ok ? sendOk(req, "Recursos salvos") : sendErr(req, "Não deu para salvar no armazenamento", 500);
+  ok ? sendOk(req, T("Settings saved","Recursos salvos","Ajustes guardados")) : sendErr(req, T("Could not save to storage","Não deu para salvar no armazenamento","No se pudo guardar en el almacenamiento"), 500);
 }
 
 // ---- Fotos ----
@@ -697,10 +700,10 @@ static void handlePhotoDelete(AsyncWebServerRequest *req, JsonVariant &json)
 {
   if(!authed(req)) return;
   const char *n = json["name"] | "";
-  if(!validPhotoName(n)) return sendErr(req, "Nome inválido");
+  if(!validPhotoName(n)) return sendErr(req, T("Invalid name","Nome inválido","Nombre inválido"));
   LittleFS.remove(String("/photos/") + n);
   photosRescan();
-  sendOk(req, "Foto apagada");
+  sendOk(req, T("Photo deleted","Foto apagada","Foto borrada"));
 }
 
 static File upFile;
@@ -717,23 +720,23 @@ static void photoUpload(AsyncWebServerRequest *req, const String &filename, size
     if(!upAuthed) return;
     if(!validPhotoName(filename.c_str())) { strlcpy(upErr, T("Invalid file name","Nome de arquivo inválido","Nombre de archivo inválido"), sizeof(upErr)); return; }
     if(len < 4 || data[0] != 0xFF || data[1] != 0xD8) { strlcpy(upErr, T("File is not JPEG","O arquivo não é JPEG","El archivo no es JPEG"), sizeof(upErr)); return; }
-    if(LittleFS.totalBytes() - LittleFS.usedBytes() < 192 * 1024) { strlcpy(upErr, "Armazenamento cheio: apague fotos ou limpe o cache do mapa", sizeof(upErr)); return; }
+    if(LittleFS.totalBytes() - LittleFS.usedBytes() < 192 * 1024) { strlcpy(upErr, T("Storage full: delete photos or clear the map cache","Armazenamento cheio: apague fotos ou limpe o cache do mapa","Almacenamiento lleno: borra fotos o limpia la caché del mapa"), sizeof(upErr)); return; }
     if(!LittleFS.exists("/photos")) LittleFS.mkdir("/photos");
     upFile = LittleFS.open("/photos/" + filename, "w");
     if(!upFile) { strlcpy(upErr, T("Could not create the file","Não deu para criar o arquivo","No se pudo crear el archivo"), sizeof(upErr)); return; }
     upOk = true;
   }
   if(!upOk) return;
-  if(index + len > 900 * 1024) { upOk = false; strlcpy(upErr, "Foto grande demais", sizeof(upErr)); upFile.close(); LittleFS.remove("/photos/" + upName); return; }
-  if(upFile.write(data, len) != len) { upOk = false; strlcpy(upErr, "Erro ao gravar (armazenamento cheio?)", sizeof(upErr)); upFile.close(); LittleFS.remove("/photos/" + upName); return; }
+  if(index + len > 900 * 1024) { upOk = false; strlcpy(upErr, T("Photo too large","Foto grande demais","Foto demasiado grande"), sizeof(upErr)); upFile.close(); LittleFS.remove("/photos/" + upName); return; }
+  if(upFile.write(data, len) != len) { upOk = false; strlcpy(upErr, T("Write error (storage full?)","Erro ao gravar (armazenamento cheio?)","Error al escribir (¿almacenamiento lleno?)"), sizeof(upErr)); upFile.close(); LittleFS.remove("/photos/" + upName); return; }
   if(final) { upFile.close(); photosRescan(); }
 }
 
 static void photoUploadDone(AsyncWebServerRequest *req)
 {
   if(!upAuthed) { req->requestAuthentication(REALM, true); return; }
-  if(!upOk) return sendErr(req, upErr[0] ? upErr : "Envio incompleto");
-  sendOk(req, "Foto enviada");
+  if(!upOk) return sendErr(req, upErr[0] ? upErr : T("Incomplete upload","Envio incompleto","Envío incompleto"));
+  sendOk(req, T("Photo sent","Foto enviada","Foto enviada"));
 }
 
 static void handleCrash(AsyncWebServerRequest *req)
@@ -749,7 +752,7 @@ static void handleAirport(AsyncWebServerRequest *req)
   code.toUpperCase();
   JsonDocument d;
   const AirportRec *a = code.length() == 4 ? airportFind(code.c_str()) : nullptr;
-  if(!a) { d["ok"] = false; d["message"] = "Aeroporto não encontrado"; return sendJson(req, d, 404); }
+  if(!a) { d["ok"] = false; d["message"] = T("Airport not found","Aeroporto não encontrado","Aeropuerto no encontrado"); return sendJson(req, d, 404); }
   d["ok"] = true; d["icao"] = String(a->icao).substring(0, 4); d["name"] = a->name; d["lat"] = a->lat; d["lon"] = a->lon;
   sendJson(req, d);
 }
@@ -804,6 +807,7 @@ void webBegin()
   }
   addJson("/api/button", handleButton);
   addJson("/api/goto", handleGoto);
+  server.on("/api/demo", HTTP_POST, [](AsyncWebServerRequest *req) { if(!authed(req)) return; { StateGuard g; artDemo(); } uiSetScreenOn(true); uiPostGoto(SCR_CLOCK); sendOk(req); });
   addJson("/api/power", handlePower);
   addJson("/api/brightness", handleBrightness);
   addJson("/api/message", handleMessage);
@@ -815,7 +819,7 @@ void webBegin()
   server.on("/api/photos", HTTP_POST, photoUploadDone, photoUpload);
   addJson("/api/photo-delete", handlePhotoDelete);
   server.on("/api/crash", HTTP_GET, handleCrash);
-  server.on("/api/crash-clear", HTTP_POST, [](AsyncWebServerRequest *req) { if(!authed(req)) return; crashClear(); sendOk(req, "Histórico apagado"); });
+  server.on("/api/crash-clear", HTTP_POST, [](AsyncWebServerRequest *req) { if(!authed(req)) return; crashClear(); sendOk(req, T("History cleared","Histórico apagado","Historial borrado")); });
   server.on("/api/airport", HTTP_GET, handleAirport);
 
   // Portal cativo: no modo ponto de acesso, qualquer endereco leva ao painel

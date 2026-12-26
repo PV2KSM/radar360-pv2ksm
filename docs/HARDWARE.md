@@ -1,3 +1,5 @@
+**English** · [Português](HARDWARE.pt-BR.md) · [Español](HARDWARE.es.md)
+
 # Flashing guide — first install over USB‑TTL
 
 > ## ⚠️ Read this first — at your own risk
@@ -18,7 +20,7 @@
 - A **soldering iron**, thin wire or a 6‑pin header.
 - A **multimeter** (continuity/beep mode) to identify the pads.
 - `esptool` (`pip install esptool`) on your computer.
-- The firmware files from a release: the full `*.factory.bin` (or the three bootloader/partition/app images).
+- The firmware files from a release: the full cable image `radar360-vX.Y.Z-cabo-0x0.bin`.
 
 ## The P1 header
 
@@ -63,7 +65,7 @@ If you are unsure about any pad, **stop** and find the GeekMagic schematic/pinou
 
    ```bash
    esptool.py --chip esp32s3 --port /dev/ttyUSB0 --baud 460800 \
-     write_flash 0x0 radar360-vX.Y.Z.factory.bin
+     write_flash 0x0 radar360-vX.Y.Z-cabo-0x0.bin
    ```
 
    (On Windows the port is like `COM5`. Lower the baud to `115200` if it fails.)
@@ -72,7 +74,7 @@ If you are unsure about any pad, **stop** and find the GeekMagic schematic/pinou
 ## After the first flash
 
 - On first boot with no Wi‑Fi, the device opens a **setup access point** (its name is shown on screen, with a QR code). Connect, open `192.168.4.1`, add your Wi‑Fi and set a panel password.
-- From then on, update firmware **over the air**: web panel → **System → Updates** → upload a `radar360-*-ota.bin`. No cables, no soldering.
+- From then on, update firmware **over the air**: web panel → **Maintenance → Update** → upload a `radar360-*-ota.bin`. No cables, no soldering.
 - If an update ever bricks the normal firmware, hold the button for **~5 s at power‑on** to enter **recovery mode**, which shows an address where you can re‑flash from the browser.
 
 ---

@@ -5,8 +5,8 @@ title: "[bug] "
 labels: bug
 ---
 
-**Firmware version** (Settings → System, or the web panel footer):
-e.g. v0.23.0
+**Firmware version** (web panel → Maintenance):
+e.g. v0.25.0
 
 **What happens**
 A clear description of the problem.
@@ -28,3 +28,5 @@ e.g. flight radar, rain radar, clock theme, web panel…
 
 **Extra**
 Photos of the screen, serial/boot log, or anything else that helps.
+
+> Before posting: this page is public. Remove your address, Wi‑Fi name and passwords, and never attach the settings backup (it contains passwords).

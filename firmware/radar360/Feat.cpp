@@ -4,6 +4,8 @@
 #include <time.h>
 #include "Airports.h"
 #include "Config.h"
+#include "Clock.h"
+#include "ClockHour.h"
 
 FeatCfg feat;
 static SemaphoreHandle_t stateMtx = nullptr;
@@ -19,7 +21,7 @@ static void defaults()
   strlcpy(feat.place, "London", sizeof(feat.place));
   feat.mapSrc = 0;
   feat.scrFlights = true; feat.scrWxRadar = true; feat.scrWxNow = true; feat.scrWxHours = true; feat.scrWxDays = true;
-  feat.cStyle = CLK_REAL;
+  feat.cStyle = CLK_REAL; feat.hModel = 0; feat.hColor = 0xFFFFFF; feat.autoDates = true; feat.dateSkip = 0; feat.earthMode = 0;
   feat.scrPhotos = false; feat.scrNews = false; feat.scrDmr = false; feat.scrHoro = false; feat.scrMoon = false; feat.scrPc = false; feat.pcHost[0] = 0; feat.pcStyle = 3; feat.pcSecs = 2;
   for(int i = 0; i < 24; i++) feat.order[i] = i; feat.scrNetwork = true; feat.scrWifi = false;
   feat.scrQuotes = false; strlcpy(feat.qLocal, "BRL", sizeof(feat.qLocal));
@@ -54,7 +56,10 @@ void featToJson(JsonObject o)
 
   o["look"] = 24;   // aparencia realista ja aplicada (ver featLoad)
   { JsonObject u = o["units"].to<JsonObject>(); u["temp"] = feat.uTemp; u["wind"] = feat.uWind; }
-  o["clock"].to<JsonObject>()["style"] = feat.cStyle;
+  {
+    JsonObject c = o["clock"].to<JsonObject>(); char h[8]; snprintf(h, sizeof(h), "#%06lX", (unsigned long)(feat.hColor & 0xFFFFFF));
+    c["style"] = feat.cStyle; c["model"] = feat.hModel; c["color"] = h; c["auto"] = feat.autoDates; c["skip"] = feat.dateSkip; c["earth"] = feat.earthMode;
+  }
   o["moon"].to<JsonObject>()["style"] = feat.mStyle;
   o["net"].to<JsonObject>()["style"] = feat.sStyle;
 
@@ -146,7 +151,15 @@ void featFromJson(JsonObjectConst o)
   { JsonObjectConst x = o["moon"]; if(!x.isNull()) num(x, "style", feat.mStyle, 0, 1); }
   { JsonObjectConst x = o["net"]; if(!x.isNull()) num(x, "style", feat.sStyle, 0, 1); }
   JsonObjectConst ck = o["clock"];
-  if(!ck.isNull()) num(ck, "style", feat.cStyle, 0, CLK_COUNT - 1);
+  if(!ck.isNull())
+  {
+    const uint8_t was = feat.cStyle;
+    num(ck, "style", feat.cStyle, 0, CLK_COUNT - 1); num(ck, "model", feat.hModel, 0, HM_COUNT - 1); num(ck, "earth", feat.earthMode, 0, 1); num(ck, "skip", feat.dateSkip, 0, 65535);
+    const bool on = feat.autoDates; flag(ck, "auto", feat.autoDates);
+    if(ck["color"].is<const char *>()) { const char *c = ck["color"]; if(c[0] == '#' && strlen(c) == 7) feat.hColor = strtoul(c + 1, nullptr, 16) & 0xFFFFFF; }
+    // escolheu outro relogio durante uma data: vale a escolha ate a proxima data; religar a opcao volta ao da data
+    if(!ck["skip"].is<int>()) { if(feat.cStyle != was) feat.dateSkip = clockDatePeriod(); else if(feat.autoDates && !on) feat.dateSkip = 0; }
+  }
   JsonObjectConst f = o["flights"];
   if(!f.isNull())
   {

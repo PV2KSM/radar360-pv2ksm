@@ -1,0 +1,25 @@
+<!DOCTYPE html><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=Inter+Tight:wght@100..900&display=swap"><body style="background:#444">
+<script src="gl.js"></script><script src="horas.js"></script><script src="cenas.js"></script><script>
+const D0=new Date(2026,11,25,20,8,30,700),nv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return[c,c.getContext('2d',{willReadFrequently:true})]};
+const BK={
+bg_aurora2(){const[c,g]=nv(360,360);luz(g,'auroraBase',2);return c},
+aurora_mask(){const[c,g]=nv(360,360);luz(g,'auroraMask',2);return c},
+bg_fire(){const[c,g]=nv(360,360);luz(g,'fogoBase',5);return c},
+// chama: 32 quadros de 90x100 (metade do tamanho), emendados com fusao
+fire_sheet(){const N=32,P=3.0,[c,g]=nv(720,400),[a,x]=nv(360,360),[b,y]=nv(360,360);for(let i=0;i<N;i++){const u=i/N,t=20+u*P;luz(x,'fogoChama',t);luz(y,'fogoChama',t-P);x.save();x.globalAlpha=u;x.drawImage(b,0,0);x.restore();g.imageSmoothingQuality='high';g.drawImage(a,90,58,180,200,(i%8)*90,Math.floor(i/8)*100,90,100)}return c},
+bg_nixie(){const[c,g]=nv(360,360);NIXSEM=true;nix(g,5,D0);NIXSEM=false;return c},
+nixie_sheet(){const[c,g]=nv(560,136);g.fillStyle='#000';g.fillRect(0,0,560,136);const q=NXX[3];for(let i=0;i<10;i++){const[t,z]=nv(360,360);nix(z,5,D0);z.fillStyle='#000';z.fillRect(0,0,360,360);DIG(String(i),1);g.drawImage(FDIG(t,z,i),q-28,104,56,136,i*56,0,56,136)}return c},
+gears_base(){const[c,g]=nv(360,360);MECBASE=true;mec(g,5,D0);MECBASE=false;return c},
+};
+// a funcao dig do nixie desenha no contexto do ultimo nix(): devolve o proprio canvas
+function FDIG(t){return t}
+// engrenagens soltas: linha 0 brilho do metal (cinza), linha 1 recorte
+BK.gears_sheet=()=>{const G=[[66,72,'l',5],[58,64,'a',5],[28,30,'l',4],[34,36,'l',4]],W=[146,130,70,82];const[c,g]=nv(428,438);g.fillStyle='#000';g.fillRect(0,0,428,438);let X=0;G.forEach(([R,N,co,f],i)=>{const o=engr(R,N,co,f),w=W[i],[a,x]=nv(w,w);x.drawImage(o.c,w/2-o.Z/2,w/2-o.Z/2,o.Z,o.Z);g.drawImage(a,X,0);const d=x.getImageData(0,0,w,w);for(let k=0;k<d.data.length;k+=4){d.data[k]=d.data[k+1]=d.data[k+2]=d.data[k+3];d.data[k+3]=255}const[b,y]=nv(w,w);y.putImageData(d,0,0);g.drawImage(b,X,146);g.fillStyle='#808080';g.fillRect(X,292,w,w);g.fillStyle=brilho(g,X+w/2,292+w/2,R,-.7);g.fillRect(X,292,w,w);X+=w});return c};
+// palhetas: numeros 64x98, segundos 25x37, letras 18x29 e 16x26 (com a borda escura)
+const CH=' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/%°-.,ÃÇÉÍ';
+BK.flap_sheet=()=>{const[c,g]=nv(680,276);g.fillStyle='#000';g.fillRect(0,0,680,276);for(let i=0;i<10;i++){pal(g,i*68+2,2,64,98,88,String(i),String(i),1);pal(g,i*29+2,105,25,37,30,String(i),String(i),1)}[...CH].forEach((k,i)=>{const r=Math.floor(i/24),q=i%24;pal(g,q*22+2,149+r*34,18,29,20,k,k,1);pal(g,q*20+2,217+r*31,16,26,18,k,k,1)});return c};
+// numeros dos modelos da hora: 10 digitos e dois-pontos, 120 px
+const LT={};const nums=(fonte,contorno,W=84,CYN=54)=>()=>{const[c,g]=nv(W*11,104);g.fillStyle='#000';g.fillRect(0,0,W*11,104);g.font=fonte;g.textAlign='center';g.textBaseline='middle';g.fillStyle=g.strokeStyle='#fff';g.lineJoin='round';g.lineWidth=3.1;'0123456789:'.split('').forEach((k,i)=>{if(contorno){const[a,x]=nv(W,104);x.font=fonte;x.textAlign='center';x.textBaseline='middle';x.strokeStyle='#fff';x.lineJoin='round';x.lineWidth=6.6;x.strokeText(k,W/2,54);x.globalCompositeOperation='destination-out';x.fillText(k,W/2,54);g.drawImage(a,i*W,0)}else g.fillText(k,i*W+W/2,CYN);(LT[fonte+contorno]??=[]).push(+g.measureText(k).width.toFixed(1))});return c};
+BK.num_fina=nums(`250 120px ${F}`);BK.num_forte=nums(`720 120px ${F}`);BK.num_contorno=nums(`800 120px ${F}`,true,88);BK.num_classica=nums('500 110px "Cormorant Garamond"',false,84,47);
+BK.num_digital=()=>{const[c,g]=nv(84*11,104);g.fillStyle='#000';g.fillRect(0,0,924,104);'0123456789:'.split('').forEach((k,i)=>sete(g,k,i*84+42,52,94));return c};
+</script>

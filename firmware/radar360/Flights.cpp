@@ -308,7 +308,7 @@ const char *flightsSources(char *b, size_t n)
   for(int s = 0; s < 2; s++)
   {
     if(feat.fSource != 2 && feat.fSource != s) continue;
-    const char *st = srcErr[s][0] ? srcErr[s] : srcOkAt[s] ? "ok" : "aguardando";
+    const char *st = srcErr[s][0] ? srcErr[s] : srcOkAt[s] ? "ok" : T("waiting","aguardando","esperando");
     char part[64]; snprintf(part, sizeof(part), "%s%s %s", b[0] ? " · " : "", SRC_NAME[s], st);
     strlcat(b, part, n);
   }
@@ -402,9 +402,28 @@ void flightsBegin()
   mtx = xSemaphoreCreateMutex();
 }
 
+static volatile uint32_t nearAskAt = 0;
+bool flightsNearest(char *a, size_t na, char *b, size_t nb)
+{
+  nearAskAt = millis() | 1;
+  if(!lastFetch || millis() - lastFetch > 150000) return false;   // lista velha: o aviao ja passou
+  bool ok = false; char d[16], ty[6] = "";
+  lock();
+  for(int i = 0; i < planeCount && !ok; i++) if(planes[i].call[0] && planes[i].alt >= 0) { strlcpy(a, planes[i].call, na); strlcpy(ty, planes[i].type, sizeof(ty)); fmtDist(d, sizeof(d), planes[i].distKm); ok = true; }
+  unlock();
+  if(ok) snprintf(b, nb, ty[0] ? "%s %s" : "%s%s", ty, d);
+  return ok;
+}
+
 void flightsWork()
 {
-  if(uiCurrent() != SCR_FLIGHTS || !netConnected()) return;
+  if(!netConnected()) return;
+  if(uiCurrent() != SCR_FLIGHTS)
+  {
+    // o relogio de palhetas mostra o voo mais perto: so a lista, uma vez por minuto
+    if(nearAskAt && millis() - nearAskAt < 30000 && (!lastFetch || millis() - lastFetch >= 60000)) { lastFetch = millis() | 1; fetchFlights(); }
+    return;
+  }
   bool viewChanged = false;
   if(feat.fStyle == VIEW_AUTO)
   {

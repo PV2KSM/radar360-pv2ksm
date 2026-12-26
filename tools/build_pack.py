@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import sky
 import gen_vlw
 
-PACK_VERSION = 3
+PACK_VERSION = 4
 ROOT = Path(__file__).parent
 FONTS = ROOT / 'fonts'
 N = 360
@@ -631,6 +631,10 @@ def build(out_path, preview_path=None):
     entries.append(('countries', co))
     entries.append(('callprefix', pf))
     build_v4(entries)
+    # relogios animados e modelos da hora (tools/real/anim)
+    sys.path.insert(0, str(ROOT / 'real' / 'anim'))
+    from pack_entries import entries as anim_entries
+    entries += anim_entries()
     for k, v in fonts().items():
         entries.append((k, v))
 

@@ -6,7 +6,8 @@
 enum MapStyle : uint8_t { MAP_NONE = 0, MAP_DARK = 1, MAP_LIGHT = 2, MAP_OSM = 3 };
 // Os numeros ficam fixos (sao gravados nas configuracoes); os removidos na limpeza da v0.10 viram outro tema ao carregar.
 enum ClockStyle : uint8_t { CLK_REAL = 0, CLK_CLASSIC, CLK_RING, CLK_MINIMAL, CLK_COCKPIT, CLK_SIMPLE,
-                           CLK_DECO_REMOVED, CLK_POCKET, CLK_RADIO_REMOVED, CLK_AVCLOCK_REMOVED, CLK_ALTIMETER, CLK_ATTITUDE, CLK_HSI, CLK_CHRONO, CLK_XMAS, CLK_COUNT };
+                           CLK_DECO_REMOVED, CLK_POCKET, CLK_RADIO_REMOVED, CLK_AVCLOCK_REMOVED, CLK_ALTIMETER, CLK_ATTITUDE, CLK_HSI, CLK_CHRONO, CLK_XMAS,
+                           CLK_NEWYEAR, CLK_EARTH, CLK_HOLE, CLK_AURORA, CLK_FIRE, CLK_NIXIE, CLK_FLAP, CLK_GEARS, CLK_COUNT };
 enum PhotoClock : uint8_t { PCLK_NONE = 0, PCLK_FOOTER, PCLK_ARC_REMOVED, PCLK_GLASS_REMOVED, PCLK_HANDS, PCLK_THIN, PCLK_COUNT };
 enum ViewStyle : uint8_t { VIEW_DARK = 0, VIEW_BRIGHT = 1, VIEW_PLAIN = 2, VIEW_AUTO = 3 };   // "Radar escuro", "Mapa claro", sem mapa, claro de dia/escuro a noite
 
@@ -24,7 +25,12 @@ struct FeatCfg
   uint8_t uWind;          // vento: 0 km/h, 1 mph, 2 m/s, 3 nos
 
   // Relogio
-  uint8_t cStyle;         // ClockStyle
+  uint8_t cStyle;         // ClockStyle escolhido (o que esta na tela pode ser o da data: ver clockStyle)
+  uint8_t hModel;         // modelo da hora (HourModel) nos relogios com foto ou fundo animado
+  uint32_t hColor;        // cor da hora (RGB)
+  bool autoDates;         // Natal, Ano Novo e festa junina entram sozinhos na epoca
+  uint16_t dateSkip;      // epoca que o usuario dispensou ao escolher outro relogio (ano * 4 + epoca)
+  uint8_t earthMode;      // Terra: 0 girando, 1 parada sobre o local configurado
   uint8_t mStyle;         // Lua: 0 foto, 1 anel do ciclo
   uint8_t sStyle;         // Rede e Wi-Fi: 0 instrumento, 1 simples
 

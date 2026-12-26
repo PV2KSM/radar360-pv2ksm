@@ -101,6 +101,34 @@ static void stripCell(const char *a, const char *b, char *out, size_t n)
   if(s) memmove(out, out + s, o - s + 1);
 }
 
+// WPSD: nao tem mais a pagina lh.php do Pi-Star; os ultimos ouvidos vem em JSON de /api/ (hora em UTC).
+static int parseWpsd(const HttpBuf &buf, Row *nr)
+{
+  JsonDocument doc; if(deserializeJson(doc, buf.str(), buf.len) || !doc.is<JsonArray>()) return -1;
+  int n = 0;
+  for(JsonObjectConst o : doc.as<JsonArrayConst>())
+  {
+    if(n >= MAX_ROWS) break;
+    const char *mode = o["mode"] | "", *call = o["callsign"] | "", *tg = o["target"] | "", *dur = o["duration"] | "", *at = o["time_utc"] | "";
+    if(!strstr(mode, "DMR") || !call[0] || !strcmp(dur, "DMR Data")) continue;
+    Row &r = nr[n++]; memset(&r, 0, sizeof(r));
+    strlcpy(r.call, call, sizeof(r.call)); char *sl = strpbrk(r.call, " /"); if(sl) *sl = 0;
+    const char *sn = strstr(mode, "Slot "); if(sn) snprintf(r.slot, sizeof(r.slot), "TS%c", sn[5]);
+    while(*tg && (*tg < '0' || *tg > '9')) tg++; r.tg = (uint32_t)atol(tg);
+    strlcpy(r.src, o["src"] | "", sizeof(r.src));
+    r.live = n == 1 && (!dur[0] || !strncmp(dur, "TX", 2)); r.dur = (int)atof(dur);   // sem duracao: ainda transmitindo
+    int Y, M, D, h, m, sec;
+    if(sscanf(at, "%d-%d-%d %d:%d:%d", &Y, &M, &D, &h, &m, &sec) == 6)
+    {
+      // UTC -> hora local (dias desde 1970 pelo calendario civil)
+      const int y = Y - (M <= 2), era = y / 400, yoe = y - era * 400, doy = (153 * (M + (M > 2 ? -3 : 9)) + 2) / 5 + D - 1;
+      const time_t t = ((time_t)era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468) * 86400 + h * 3600 + m * 60 + sec; struct tm lt; localtime_r(&t, &lt);
+      snprintf(r.when, sizeof(r.when), "%02d:%02d", lt.tm_hour % 24, lt.tm_min % 60);
+    }
+  }
+  return n;
+}
+
 static void pollHotspot()
 {
   if(!feat.dHost[0]) { setStatus(T("Set the hotspot address","Configure o endereço do hotspot","Configura la dirección del hotspot")); return; }
@@ -108,18 +136,24 @@ static void pollHotspot()
   if(!resolveHost(feat.dHost, addr, sizeof(addr))) { ok = false; setStatus(T("Hotspot not found","Hotspot não encontrado","Hotspot no encontrado")); return; }
   HttpBuf buf; char err[40];
   int code = -1;
-  for(const char *path : {"/mmdvmhost/lh.php", "/"})
+  // Pi-Star, WPSD e, por ultimo, a pagina inicial. O que respondeu fica guardado para nao tentar os outros toda vez.
+  static const char *const PATHS[3] = {"/mmdvmhost/lh.php", "/api/?limit=20", "/"};
+  static char lastHost[40] = ""; static uint8_t good = 0;
+  if(strcmp(lastHost, feat.dHost)) { strlcpy(lastHost, feat.dHost, sizeof(lastHost)); good = 0; }
+  Row nr[MAX_ROWS]; int n = 0; bool json = false;
+  for(int k = 0; k < 3; k++)
   {
-    char url[96]; snprintf(url, sizeof(url), "http://%s%s", addr, path);
-    code = httpGet(url, buf, 96 * 1024, err, sizeof(err), "text/html", true, 5000);
-    if(code == 200) break;
+    const int w = (good + k) % 3; char url[96]; snprintf(url, sizeof(url), "http://%s%s", addr, PATHS[w]);
+    code = httpGet(url, buf, 96 * 1024, err, sizeof(err), w == 1 ? "application/json" : "text/html", true, 5000);
+    if(code == 200 && w == 1) { const int c = parseWpsd(buf, nr); if(c < 0) { code = -1; strlcpy(err, T("unknown page","página desconhecida","página desconocida"), sizeof(err)); } else { n = c; json = true; } }
+    if(code == 200) { good = w; break; }
+    if(code < 0 && w != 1) break;   // nem respondeu: os outros caminhos tambem nao vao
   }
   if(code != 200) { ok = false; char m[64]; snprintf(m, sizeof(m), "Hotspot: %s", err); setStatus(m); return; }
 
   // Tabela Last Heard: Hora | Modo | Indicativo | Destino | Origem | Dur | Perda | BER
-  Row nr[MAX_ROWS]; int n = 0;
   const char *p = buf.str();
-  while(n < MAX_ROWS && (p = strstr(p, "<tr")))
+  while(!json && n < MAX_ROWS && (p = strstr(p, "<tr")))
   {
     const char *end = strstr(p, "</tr>"); if(!end) break;
     char cell[9][48]; int nc = 0; const char *q = p;
