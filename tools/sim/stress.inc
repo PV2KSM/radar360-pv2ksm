@@ -71,7 +71,7 @@ static std::string newsXml(int n, bool atom)
     if(i % 4 == 0) for(int k = 0; k < 40; k++) t += "Manchete enorme com acentuação çãõ &amp; &#233; &#x1F600; 😀 ";
     else if(i % 4 == 1) t = "Curta";
     else if(i % 4 == 2) t = "&lt;b&gt;Tag&lt;/b&gt; Supercalifragilisticexpialidocioussupercalifragilisticexpialidocious palavra gigante sem espaço";
-    else t = "Notícia normal sobre o tempo no Vale do Paraíba - Fonte Muito Comprida Ltda";
+    else t = "Notícia normal sobre o tempo no litoral norte - Fonte Muito Comprida Ltda";
     x += atom ? "<entry><title>" + t + "</title><link href=\"https://x/" + std::to_string(i) + "\"/><updated>2026-11-13T12:00:00Z</updated></entry>"
               : "<item><title>" + t + "</title><link>https://news.google.com/rss/articles/" + std::string(300, 'a') + "</link><pubDate>Fri, 13 Nov 2026 13:20:00 GMT</pubDate>" +
                 (i % 3 ? "<source url=\"x\">Fonte Muito Comprida Ltda</source>" : "") + "</item>";
