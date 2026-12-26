@@ -96,6 +96,24 @@ static void drawAll(int &count)
   {
     // detalhes: trocando de aviao e fechando no meio
     simScreen = SCR_FLIGHTS; flightsOpen(); flightsWork();
+    {
+      // origem e destino no mapa: respostas estranhas do adsbdb e muitas rotas (a lista guarda 48)
+      const char *bad[] = {"", "{", "[]", "{\"response\":\"unknown callsign\"}", "{\"response\":{\"flightroute\":7}}",
+                           "{\"response\":{\"flightroute\":{\"origin\":{\"iata_code\":null,\"icao_code\":\"SBXXLONGOLONGO\"},\"destination\":{\"iata_code\":\"MUITOLONGO\"}}}}"};
+      const bool was = feat.fRoute; feat.fRoute = true;
+      for(int k = 0; k < 40; k++)
+      {
+        overrideData.erase("adsbdb"); overrideFail.erase("adsbdb");
+        if(k % 4 == 1) overrideData["adsbdb"] = bad[k % 6]; else if(k % 9 == 2) overrideFail["adsbdb"] = k & 1 ? 404 : -1;
+        simMillis += k % 10 == 9 ? 7 * 3600000 : 1700; feat.fLook = k & 1; feat.fSize = k % 4; flightsWork(); flightsDraw(); count++;
+        FlightHome fh; flightsHome(&fh);
+      }
+      overrideData.erase("adsbdb"); overrideFail.erase("adsbdb"); feat.fRoute = was;
+    }
+    {
+      JsonDocument j; for(const char *t : {"{\"routine\":{\"on\":true,\"periods\":[{},5,{\"from\":-4,\"to\":99999,\"screens\":4294967295},{},{},{},{}]}}", "{\"routine\":7}", "{\"routine\":{\"periods\":\"x\"}}", "{\"routine\":{\"on\":false,\"periods\":[]}}"})
+      { deserializeJson(j, t); featFromJson(j.as<JsonObjectConst>()); JsonDocument o; featToJson(o.to<JsonObject>()); }
+    }
     for(int k = 0; k < 24; k++)
     {
       if(k % 6 == 0) flightsLongPress();

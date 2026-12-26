@@ -21,7 +21,7 @@ Um companheiro de mesa: radar de voos ao vivo, radar de chuva animado, clima, no
 
 ## O que ele faz
 
-- **Radar de voos ao vivo (ADS-B)**: aviões em volta de você num mapa de verdade, com voo, modelo e altitude. Segure o botão para abrir a ficha do avião, com a **rota (origem → destino)**. Centralize na sua cidade ou em qualquer aeroporto.
+- **Radar de voos ao vivo (ADS-B)**: aviões em volta de você num mapa de verdade, com voo, modelo e altitude. Segure o botão para abrir a ficha do avião, com a **rota (origem → destino)**, ou mostre a rota direto no mapa (`GRU>CNF`). Centralize na sua cidade ou em qualquer aeroporto.
 - **Radar de chuva animado**: RainViewer sobre o mapa, com a temperatura e avisos como "chuva em 15 min".
 - **Clima**: agora, próximas horas e próximos dias (Open-Meteo), sobre uma foto que acompanha o tempo. **°C ou °F**; vento em km/h, mph, m/s ou nós.
 - **Relógios animados**: Ano Novo com fogos, Terra girando, buraco negro, aurora, fogueira, válvulas Nixie, palhetas de aeroporto e engrenagens. E também o Céu com foto do tempo, o cronógrafo, a vila de Natal e os clássicos.
@@ -74,10 +74,10 @@ A tela **não** é sensível ao toque.
 
 **Primeira vez: pelo cabo USB-TTL, com solda.** O USB-C desta placa só alimenta. O passo a passo está no [guia de gravação](docs/HARDWARE.pt-BR.md).
 
-**Depois: sem fio.** No painel web, em **Manutenção**:
+**Depois: sem fio.** No painel web, em **Atualizar**:
 
-1. Envie `radar360-vX.Y.Z-ota.bin` em **Atualizar** e espere reiniciar.
-2. Se a versão trouxer um `radar360-pack-vN.bin` (fotos, mostradores, animações e fontes), envie em **Pacote visual**. A 0.25 precisa do **pacote v4**; sem ele, os relógios novos mostram só a hora num fundo liso.
+1. Escolha `radar360-vX.Y.Z-ota.bin` e espere reiniciar.
+2. Se a versão trouxer um `radar360-pack-vN.bin` (fotos, mostradores, animações e fontes), escolha também, junto ou separado. Da 0.25 em diante é preciso o **pacote v4**; sem ele, os relógios animados mostram só a hora num fundo liso.
 
 As configurações são mantidas. Se algo der errado, segure o botão por ~5 s ao ligar para abrir o **modo de recuperação**.
 
@@ -91,6 +91,10 @@ As configurações são mantidas. Se algo der errado, segure o botão por ~5 s a
 ## Painel web
 
 ![O painel web](docs/images/panel.png)
+
+<img src="docs/images/panel_phone.png" alt="O painel no celular: entrada, início, telas e ajustes do relógio">
+
+Quatro páginas: **Início** (imagem ao vivo, controles, tempo e o voo mais perto), **Telas** (ligar, arrastar para mudar a ordem e personalizar), **Ajustes** (com busca) e **Atualizar**. Esqueceu a senha? Segure o botão do aparelho por 10 s na tela Rede (ou no relógio): aparece um código para criar outra.
 
 **Cada opção explicada: [guia de configurações](docs/SETTINGS.pt-BR.md).**
 

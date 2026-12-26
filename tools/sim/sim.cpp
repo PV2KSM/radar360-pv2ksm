@@ -192,7 +192,7 @@ static uint16_t *fakeMap(bool light, bool rain, bool plain)
   for(int k = 0; k < 9; k++) sp.drawLine((k * 97) % 360, 0, (k * 151 + 60) % 360, 360, road);
   for(int k = 0; k < 6; k++) sp.drawLine(0, k * 70 + 10, 360, k * 50 + 40, road);
   sp.setTextColor(txt); sp.setFont(&fonts::Font2);
-  const char *N[] = {"Campinas", "Jundiai", "Sao Paulo", "Taubate", "Santos", "Pouso Alegre", "Sorocaba"};
+  const char *N[] = {"Campinas", "Jundiai", "Sao Paulo", "Guarulhos", "Santos", "Pouso Alegre", "Sorocaba"};
   for(int k = 0; k < 7; k++) sp.drawString(N[k], 30 + (k * 83) % 270, 40 + (k * 61) % 260);
   if(plain) sp.fillScreen(0x05100Cu);
   struct B { int x, y, r; } bl[] = {{250, 60, 34}, {70, 160, 22}, {290, 200, 26}, {120, 300, 14}};

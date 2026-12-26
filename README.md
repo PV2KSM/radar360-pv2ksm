@@ -24,7 +24,7 @@ A smart desk companion: live flight radar, animated rain radar, weather, news, c
 
 ## Highlights (what you get beyond the stock firmware)
 
-- **Live flight radar (ADS‑B)** — planes around you on a real map, with callsign, model and altitude. Hold the button to open a plane's details, with its **route (origin → destination)**. Center it on your city or any airport by ICAO code. Adjustable radius, plane size and color.
+- **Live flight radar (ADS‑B)** — planes around you on a real map, with callsign, model and altitude. Hold the button to open a plane's details, with its **route (origin → destination)**, or show it right on the map (`ORD>IND`). Center it on your city or any airport by ICAO code. Adjustable radius, plane size and color.
 - **Animated rain radar** — RainViewer frames over a real basemap, with the temperature and a "rain in 15 min" style alert.
 - **Weather** — now, next hours and next days (Open‑Meteo), over a photo that matches the current weather, or in the classic styles. **°C or °F**, and wind in km/h, mph, m/s or knots.
 - **News** — Google News by topic, or your own RSS/Atom feed; QR code to open a story on your phone; auto "breaking" banner.
@@ -39,7 +39,8 @@ A smart desk companion: live flight radar, animated rain radar, weather, news, c
 - **10 ways to show the time, in any color** — thin, bold, digital, stacked, written in words, hands, ring…
 - **Holiday clocks come in by themselves** — Christmas, and New Year with a real countdown and a fireworks show at midnight; then your own clock returns.
 - **Three languages** — the whole interface (device **and** web panel) in **English, Português and Español**, switchable in the panel.
-- **Password‑protected web panel + OTA** — configure everything from a browser; update firmware over the air after the first flash. A separate **recovery mode** can always re‑flash over the browser.
+- **Screens by time of day** — a routine decides which screens appear in the morning, at work or at night.
+- **Password‑protected web panel + OTA** — its own sign‑in page, a live image of the device, search in the settings; configure everything from a browser; update firmware over the air after the first flash. A separate **recovery mode** can always re‑flash over the browser.
 
 ## Clocks
 
@@ -76,6 +77,7 @@ Rendered by the simulator in `tools/sim` with sample data.
 | **Press** | next screen (in flight details: next plane) |
 | **Hold** | the screen's own action — a white line runs around the rim while you hold. Flights: plane details · Rain: hide the text · Weather: °C/°F · Photos: pause · News: QR code · DMR, Quotes, Wi‑Fi: list · Horoscope: next sign · Moon: next phases · PC: history · Network: devices · Clock: panel QR code |
 | **Press twice** | back to the clock |
+| **Hold 10 s** on Network (or on the clock) | a 6‑digit code to create a new panel password |
 
 The display has **no touch panel**.
 
@@ -90,10 +92,10 @@ The display has **no touch panel**.
 
 **First time: over a USB‑TTL cable (soldering required).** The USB‑C port is power‑only on this board, so the very first flash is done through the P1 pads with a 3.3 V USB‑TTL adapter. Full step‑by‑step, pinout notes and the **at‑your‑own‑risk** warning are in **[docs/HARDWARE.md](docs/HARDWARE.md)**.
 
-**After that: over the air.** Once this firmware is running, open the web panel and go to **Maintenance**:
+**After that: over the air.** Once this firmware is running, open the web panel and go to **Update**:
 
-1. Send `radar360-vX.Y.Z-ota.bin` under **Update** and wait for the restart.
-2. If the release also has a `radar360-pack-vN.bin` (photos, dials, animations and fonts), send it under **Visual pack**. Version 0.25 needs **pack v4**; without it the new clocks show only the time on a plain background.
+1. Choose `radar360-vX.Y.Z-ota.bin` and wait for the restart.
+2. If the release also has a `radar360-pack-vN.bin` (photos, dials, animations and fonts), choose it too, together or separately. Versions 0.25 and newer need **pack v4**; without it the animated clocks show only the time on a plain background.
 
 The current setup is kept. If a bad flash ever bricks the normal firmware, the device falls back to **recovery mode** (hold the button ~5 s at power‑on) and shows an address where you can re‑flash from the browser.
 
@@ -108,7 +110,9 @@ The current setup is kept. If a bad flash ever bricks the normal firmware, the d
 
 ![The web panel](docs/images/panel.png)
 
-Three tabs: **Screens** (pick a screen and its settings open next to the live image; changes apply at once), **Device** and **Maintenance**. Everything is configured from the browser: screens and their order, per‑screen styles and themes, units, location, flight radar, weather, news, quotes, PC, DMR, photos, brightness and night mode, time zone/NTP, and the **language** (English / Português / Español). The panel also exports/imports your settings and shows diagnostics.
+<img src="docs/images/panel_phone.png" alt="The panel on a phone: sign-in, home, screens, clock settings">
+
+Four pages: **Home** (live image, quick controls, weather and the nearest flight), **Screens** (turn them on, drag to reorder, tap one to customize it), **Settings** (with search) and **Update**. Everything is configured from the browser: screens and their order, per‑screen styles and themes, units, location, flight radar, weather, news, quotes, PC, DMR, photos, brightness and night mode, time zone/NTP, and the **language** (English / Português / Español). The panel also exports/imports your settings and shows diagnostics.
 
 **Every option explained: [Settings guide](docs/SETTINGS.md).**
 

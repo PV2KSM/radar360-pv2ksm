@@ -34,6 +34,12 @@ struct FeatCfg
   uint8_t mStyle;         // Lua: 0 foto, 1 anel do ciclo
   uint8_t sStyle;         // Rede e Wi-Fi: 0 instrumento, 1 simples
 
+  // Rotina: quais telas aparecem em cada horario (fora dos periodos: todas as ligadas)
+#define ROUTINE_MAX 4
+  bool rtOn;
+  uint8_t rtCount;
+  struct Period { uint16_t from, to; uint32_t screens; } rt[ROUTINE_MAX];   // minutos desde 00:00 e bits de ScreenId
+
   // Voos
   uint8_t fSource;        // 0 adsb.fi, 1 adsb.lol, 2 as duas (alternando e juntando)
   uint16_t fRadiusKm;     // 5..250
@@ -42,6 +48,7 @@ struct FeatCfg
   uint8_t fMax;           // maximo de avioes
   uint8_t fStyle;         // ViewStyle
   bool fSweep, fVectors, fCallsign, fAltitude, fType, fGround, fRings;
+  bool fRoute;            // origem e destino (GRU>CNF) junto do aviao no mapa
   uint8_t fDistU;         // 0 nm, 1 km, 2 mi
   uint8_t fAltU;          // 0 pes, 1 metros
   uint8_t fSpdU;          // 0 nos, 1 km/h, 2 mph

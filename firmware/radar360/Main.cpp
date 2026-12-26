@@ -7,6 +7,7 @@
 #include "Board.h"
 #include "Version.h"
 #include "Config.h"
+#include "Auth.h"
 #include "Feat.h"
 #include "Display.h"
 #include "Button.h"
@@ -105,6 +106,7 @@ void setup()
   if(crashLastWasBrownout()) netPreferLowPower();
   netBegin(setupMode);
   lanBegin();
+  authBegin();
   webBegin();
   TaskHandle_t wt = nullptr;
   // Prioridade 0 (igual a tarefa ociosa): o sistema reparte o processador e o watchdog nunca dispara

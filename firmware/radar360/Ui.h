@@ -39,5 +39,7 @@ bool uiScreenOn();
 bool uiCyclePaused();
 uint8_t uiCurrent();
 bool uiScreenEnabled(uint8_t id);
+bool uiScreenActive(uint8_t id);        // ligada e dentro da rotina do horario
+int  uiRoutineNow();                    // periodo da rotina valendo agora (-1 = nenhum)
 const char *uiScreenName(uint8_t id);
 uint8_t uiBrightnessNow();

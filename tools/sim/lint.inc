@@ -59,6 +59,16 @@ static void allScreens(const char *sfx, bool details)
   if(!details) return;
   simScreen = SCR_WX_RADAR; simMillis += 700; shot(N("chuva"), [] { weatherDrawRadar(); });
   simScreen = SCR_FLIGHTS; shot(N("voos"), [] { flightsDraw(); });
+  {
+    // origem e destino no mapa: uma consulta por vez, do mais perto para o mais longe
+    const uint8_t sz = feat.fSize, lk = feat.fLook; feat.fRoute = true;
+    for(int k = 0; k < 30; k++) { simMillis += 1600; flightsWork(); }
+    for(int look = 0; look < 2; look++) for(int z = 0; z < 4; z++)
+    { feat.fLook = look; feat.fSize = z; char q[40]; snprintf(q, sizeof(q), "voos_rota%d_%d%s", look, z, sfx); shot(q, [] { flightsDraw(); }); }
+    feat.fRoute = false; feat.fSize = sz; feat.fLook = lk;
+  }
+  shot(N("codigo"), [] { codeDraw("408813", 263); });
+  shot(N("codigo_segura"), [] { canvas.fillScreen(0); codeHintDraw(4200, 10000); });
   feat.fStyle = VIEW_PLAIN; shot(N("voos_semmapa"), [] { flightsDraw(); }); feat.fStyle = VIEW_DARK;
   flightsLongPress(); flightsWork(); for(int k = 0; k < 4; k++) { char z[40]; snprintf(z, sizeof(z), "voo_ficha%d%s", k, sfx); shot(z, [] { flightsDraw(); }); flightsShortPress(); flightsWork(); } flightsClose();
   simScreen = SCR_PHOTOS; feat.pStyle = PCLK_THIN; photosOpen(); shot(N("fotos"), [] { photosDraw(); });

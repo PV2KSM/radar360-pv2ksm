@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#140f0c">
+<link rel="icon" href="/icon.png">
+<title>Radar 360</title>
+<style>
+@font-face{font-family:Saira;font-weight:500;font-display:swap;src:url({{saira.woff2}}) format("woff2")}
+@font-face{font-family:"Inter Tight";font-weight:100 900;font-display:swap;src:url({{inter.woff2}}) format("woff2")}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;background:#140F0C;color:#F5EFE9;font:16px/22px "Inter Tight",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid #F2A66A;outline-offset:2px}
+.pic{position:relative;flex:999 1 0;overflow:hidden}
+.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:34% 45%}
+.pic::after{content:"";position:absolute;inset:0 0 0 auto;width:160px;background:linear-gradient(to right,rgba(20,15,12,0),#140F0C)}
+.side{flex:1 0 460px;display:grid;align-items:center;padding:48px clamp(24px,5vw,72px)}
+form{width:100%;max-width:372px;display:flex;flex-direction:column;gap:14px;margin:0}
+h1,h2{margin:0;font-family:Saira,"Inter Tight",sans-serif;font-weight:500}
+h1{font-size:48px;line-height:54px;letter-spacing:-.015em}h2{font-size:24px;line-height:30px}
+p{margin:0;color:#DDD1C6;line-height:24px;text-wrap:pretty}.lead{color:#C9BDB2;font-size:18px;line-height:26px;margin-bottom:8px}
+.f{position:relative;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:18px;color:#C9BDB2}
+.f input{height:54px;width:100%;padding:0 16px;border:1px solid #5A4A3E;border-radius:14px;background:#221A15;color:#F5EFE9;font-size:17px}
+.f.eye input{padding-right:60px}
+.f button{position:absolute;right:5px;bottom:5px;width:44px;height:44px;border:0;border-radius:11px;background:none;color:#C9BDB2;display:grid;place-items:center}
+.f button[aria-pressed=true] .bar{display:none}
+.f input.code{font:500 28px/1 Saira,sans-serif;letter-spacing:.3em;text-align:center;padding:0 0 0 .3em}
+.keep{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}.keep input{width:22px;height:22px;margin:0;flex:none;accent-color:#F2A66A}
+.go{height:56px;border:0;border-radius:14px;background:#F2A66A;color:#24140A;font-weight:600;font-size:18px}.go:disabled{background:#4A3A2E;color:#D8CABE;cursor:default}
+.ln{min-height:44px;border:0;background:none;color:#F6BC8C;font-weight:500}
+.err{color:#FFB4A6;min-height:0;display:none}.err.on{display:block}
+.tip{padding:12px 14px;border-radius:14px;background:#2B211A;color:#DDD1C6;font-size:15px;line-height:21px;display:none}.tip b{color:#fff;font-weight:600}
+form[hidden]{display:none}
+@media(max-width:860px){
+  body{display:block;overflow-x:hidden}
+  .pic{height:min(100vw,46vh,400px);min-height:210px}.pic img{object-position:38% 40%}
+  .pic::after{inset:auto 0 0 0;width:auto;height:96px;background:linear-gradient(to bottom,rgba(20,15,12,0),#140F0C 96%)}
+  .side{display:block;padding:6px 24px calc(24px + env(safe-area-inset-bottom))}form{max-width:440px;margin:auto;gap:11px}
+  h1{font-size:34px;line-height:38px}.lead{font-size:16px;line-height:22px;margin-bottom:4px}
+}
+</style>
+</head>
+<body>
+<div class="pic"><img src="{{mesa.webp}}" alt="" fetchpriority="high"></div>
+<main class="side">
+  <form id="in">
+    <h1>Radar 360</h1><p class="lead" data-t="lead"></p>
+    <p class="tip" id="first"></p>
+    <label class="f"><span data-t="user"></span><input id="u" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="16" required></label>
+    <label class="f eye"><span data-t="pass"></span><input id="p" type="password" autocomplete="current-password" maxlength="32" required><button type="button" data-eye="p"></button></label>
+    <label class="keep"><input type="checkbox" id="k" checked><span data-t="keep"></span></label>
+    <p class="err" id="e1" role="alert"></p>
+    <button class="go" id="g1" data-t="go"></button>
+    <button class="ln" type="button" id="lost" data-t="lost"></button>
+  </form>
+  <form id="new" hidden>
+    <h2 data-t="nTitle"></h2>
+    <p data-t="nHow"></p>
+    <label class="f"><span data-t="code"></span><input id="c" class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+    <label class="f eye"><span data-t="nPass"></span><input id="n" type="password" autocomplete="new-password" minlength="6" maxlength="32" required><button type="button" data-eye="n"></button></label>
+    <p class="err" id="e2" role="alert"></p>
+    <button class="go" id="g2" data-t="save"></button>
+    <button class="ln" type="button" id="back" data-t="back"></button>
+  </form>
+</main>
+<script>
+const T={
+lead:['Sign in to control the device.','Entre para controlar o aparelho.','Entra para controlar el aparato.'],
+user:['User','Usuário','Usuario'],pass:['Password','Senha','Contraseña'],
+keep:['Keep me signed in on this device','Manter conectado neste aparelho','Mantener la sesión en este dispositivo'],
+go:['Sign in','Entrar','Entrar'],wait:['Signing in…','Entrando…','Entrando…'],lost:['Forgot my password','Esqueci a senha','Olvidé la contraseña'],
+first:['First access: user <b>admin</b>, password <b>radar360</b>. Change it in Settings.','Primeiro acesso: usuário <b>admin</b>, senha <b>radar360</b>. Troque depois em Ajustes.','Primer acceso: usuario <b>admin</b>, contraseña <b>radar360</b>. Cámbiala después en Ajustes.'],
+nTitle:['Create a new password','Criar uma senha nova','Crear una contraseña nueva'],
+nHow:['On the device, open the Network screen and hold the button for 10 seconds. A 6-digit code appears. Without the Network screen, do it on the clock.','No aparelho, abra a tela Rede e segure o botão por 10 segundos. Aparece um código de 6 números. Sem a tela Rede, faça isso no relógio.','En el aparato, abre la pantalla Red y mantén pulsado el botón 10 segundos. Aparece un código de 6 números. Sin la pantalla Red, hazlo en el reloj.'],
+code:['Code shown on the device','Código que aparece no aparelho','Código que aparece en el aparato'],nPass:['New password (6 characters or more)','Senha nova (6 caracteres ou mais)','Contraseña nueva (6 caracteres o más)'],
+save:['Save and sign in','Salvar e entrar','Guardar y entrar'],back:['Back','Voltar','Volver'],
+off:['The device did not answer. Check that it is on.','O aparelho não respondeu. Veja se ele está ligado.','El aparato no respondió. Comprueba que esté encendido.'],
+show:['Show password','Mostrar a senha','Mostrar la contraseña'],hide:['Hide password','Esconder a senha','Ocultar la contraseña']};
+const $=i=>document.getElementById(i);let L=/^pt/i.test(navigator.language)?1:/^es/i.test(navigator.language)?2:0,nonce='';
+const EYE='<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="bar" d="M4 20 20 4"/></svg>';
+function words(){document.documentElement.lang=['en','pt-BR','es'][L];document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T[e.dataset.t][L]);
+  document.querySelectorAll('[data-eye]').forEach(b=>b.setAttribute('aria-label',T[b.getAttribute('aria-pressed')==='true'?'hide':'show'][L]))}
+document.querySelectorAll('[data-eye]').forEach(b=>{b.innerHTML=EYE;b.setAttribute('aria-pressed','false');b.onclick=()=>{const i=$(b.dataset.eye),s=i.type==='password';i.type=s?'text':'password';b.setAttribute('aria-pressed',s);words()}});
+words();
+const err=(id,t)=>{$(id).textContent=t||'';$(id).classList.toggle('on',!!t)};
+async function hello(){try{const j=await(await fetch('/api/login',{cache:'no-store'})).json();nonce=j.nonce;L=j.lang;words();$('first').innerHTML=T.first[L];$('first').style.display=j.first?'block':'none'}catch(e){err('e1',T.off[L])}}
+hello();
+// SHA-256 pequeno: em http o navegador nao oferece o dele
+function sha256(str){const b=new TextEncoder().encode(str),K=[],H=[];let n=2,k=0;const fr=x=>(x-Math.floor(x))*4294967296|0;
+  while(k<64){let p=1;for(let i=2;i*i<=n;i++)if(n%i===0){p=0;break}if(p){if(k<8)H[k]=fr(Math.sqrt(n));K[k++]=fr(Math.cbrt(n))}n++}
+  const l=b.length,N=((l+8>>6)+1)*16,W=new Uint32Array(N);for(let i=0;i<l;i++)W[i>>2]|=b[i]<<24-i%4*8;W[l>>2]|=128<<24-l%4*8;W[N-1]=l*8;
+  const r=(x,c)=>x>>>c|x<<32-c;
+  for(let o=0;o<N;o+=16){const w=new Int32Array(64);let[a,B,c,d,e,f,g,h]=H;
+    for(let i=0;i<64;i++){w[i]=i<16?W[o+i]:(r(w[i-2],17)^r(w[i-2],19)^w[i-2]>>>10)+w[i-7]+(r(w[i-15],7)^r(w[i-15],18)^w[i-15]>>>3)+w[i-16];
+      const t=h+(r(e,6)^r(e,11)^r(e,25))+(e&f^~e&g)+K[i]+w[i]|0,u=(r(a,2)^r(a,13)^r(a,22))+(a&B^a&c^B&c)|0;h=g;g=f;f=e;e=d+t|0;d=c;c=B;B=a;a=t+u|0}
+    [a,B,c,d,e,f,g,h].forEach((v,i)=>H[i]=H[i]+v|0)}
+  return H.map(v=>(v>>>0).toString(16).padStart(8,'0')).join('')}
+const send=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json()};
+const enter=()=>location.replace(new URLSearchParams(location.search).get('to')==='control'?'/control':'/'+location.hash);
+$('in').onsubmit=async e=>{e.preventDefault();const b=$('g1');err('e1');b.disabled=true;b.textContent=T.wait[L];
+  try{await hello();const u=$('u').value.trim(),j=await send('/api/login',{user:u,nonce,resp:sha256(nonce+':'+u+':'+$('p').value),keep:$('k').checked});nonce='';
+    if(j.ok)return enter();err('e1',j.message)}catch(x){nonce='';err('e1',T.off[L])}
+  b.disabled=false;b.textContent=T.go[L]};
+const flip=n=>{$('in').hidden=n;$('new').hidden=!n;err('e1');err('e2');$(n?'c':'u').focus();scrollTo(0,0)};
+$('lost').onclick=()=>flip(true);$('back').onclick=()=>flip(false);
+$('new').onsubmit=async e=>{e.preventDefault();const b=$('g2');err('e2');b.disabled=true;
+  try{const j=await send('/api/reset',{code:$('c').value.trim(),pass:$('n').value,keep:$('k').checked});if(j.ok)return enter();err('e2',j.message)}catch(x){err('e2',T.off[L])}
+  b.disabled=false};
+</script>
+</body>
+</html>

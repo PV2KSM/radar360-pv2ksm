@@ -31,7 +31,7 @@ static void defaults()
   feat.fSource = 2; feat.fRadiusKm = 50; feat.fRefresh = 10;
   feat.fMinAlt = 0; feat.fMaxAlt = 60000; feat.fMax = 24;
   feat.fStyle = VIEW_DARK; feat.fSweep = true; feat.fVectors = true; feat.fCallsign = true; feat.fAltitude = true;
-  feat.fType = false; feat.fGround = false; feat.fRings = true;
+  feat.fType = false; feat.fGround = false; feat.fRings = true; feat.fRoute = false;
   feat.fDistU = 1; feat.fAltU = 0; feat.fSpdU = 1; feat.fCenter = 0;
   feat.fIcon = 0; feat.fColorBy = 3; feat.fLook = 0; feat.fColor = 0xFFC857; feat.fSize = 1; feat.fTypes = 0x7F;
 
@@ -60,6 +60,11 @@ void featToJson(JsonObject o)
     JsonObject c = o["clock"].to<JsonObject>(); char h[8]; snprintf(h, sizeof(h), "#%06lX", (unsigned long)(feat.hColor & 0xFFFFFF));
     c["style"] = feat.cStyle; c["model"] = feat.hModel; c["color"] = h; c["auto"] = feat.autoDates; c["skip"] = feat.dateSkip; c["earth"] = feat.earthMode;
   }
+  {
+    JsonObject r = o["routine"].to<JsonObject>(); r["on"] = feat.rtOn; r["max"] = ROUTINE_MAX;
+    JsonArray p = r["periods"].to<JsonArray>();
+    for(int i = 0; i < feat.rtCount; i++) { JsonObject x = p.add<JsonObject>(); x["from"] = feat.rt[i].from; x["to"] = feat.rt[i].to; x["screens"] = feat.rt[i].screens; }
+  }
   o["moon"].to<JsonObject>()["style"] = feat.mStyle;
   o["net"].to<JsonObject>()["style"] = feat.sStyle;
 
@@ -67,7 +72,7 @@ void featToJson(JsonObject o)
   f["source"] = feat.fSource; f["radiusKm"] = feat.fRadiusKm; f["refresh"] = feat.fRefresh;
   f["minAlt"] = feat.fMinAlt; f["maxAlt"] = feat.fMaxAlt; f["max"] = feat.fMax; f["style"] = feat.fStyle;
   f["sweep"] = feat.fSweep; f["vectors"] = feat.fVectors; f["callsign"] = feat.fCallsign; f["altitude"] = feat.fAltitude;
-  f["type"] = feat.fType; f["ground"] = feat.fGround; f["rings"] = feat.fRings;
+  f["type"] = feat.fType; f["ground"] = feat.fGround; f["rings"] = feat.fRings; f["route"] = feat.fRoute;
   f["distU"] = feat.fDistU; f["altU"] = feat.fAltU; f["spdU"] = feat.fSpdU; f["center"] = feat.fCenter; f["icao"] = feat.fIcao;
   f["icon"] = feat.fIcon; f["look"] = feat.fLook; f["colorBy"] = feat.fColorBy; f["types"] = feat.fTypes; f["size"] = feat.fSize;
   { char c[8]; snprintf(c, sizeof(c), "#%06lX", (unsigned long)(feat.fColor & 0xFFFFFF)); f["color"] = c; }
@@ -148,6 +153,25 @@ void featFromJson(JsonObjectConst o)
     flag(s, "photos", feat.scrPhotos); flag(s, "news", feat.scrNews); flag(s, "dmr", feat.scrDmr); flag(s, "horo", feat.scrHoro); flag(s, "moon", feat.scrMoon); flag(s, "pc", feat.scrPc); flag(s, "network", feat.scrNetwork); flag(s, "quotes", feat.scrQuotes); flag(s, "wifi", feat.scrWifi);
   }
   { JsonObjectConst u = o["units"]; if(!u.isNull()) { num(u, "temp", feat.uTemp, 0, 1); num(u, "wind", feat.uWind, 0, 3); } }
+  {
+    JsonObjectConst r = o["routine"];
+    if(!r.isNull())
+    {
+      flag(r, "on", feat.rtOn);
+      if(r["periods"].is<JsonArrayConst>())
+      {
+        int n = 0;
+        for(JsonObjectConst x : r["periods"].as<JsonArrayConst>())
+        {
+          if(n >= ROUTINE_MAX) break;
+          FeatCfg::Period q; q.from = constrain(x["from"] | 0, 0, 1439); q.to = constrain(x["to"] | 0, 0, 1439);
+          q.screens = (x["screens"] | 0UL) & ((1UL << FEAT_SCREENS) - 1);
+          feat.rt[n++] = q;
+        }
+        feat.rtCount = n;
+      }
+    }
+  }
   { JsonObjectConst x = o["moon"]; if(!x.isNull()) num(x, "style", feat.mStyle, 0, 1); }
   { JsonObjectConst x = o["net"]; if(!x.isNull()) num(x, "style", feat.sStyle, 0, 1); }
   JsonObjectConst ck = o["clock"];
@@ -170,6 +194,7 @@ void featFromJson(JsonObjectConst o)
     if(f["icao"].is<const char *>()) { strlcpy(feat.fIcao, f["icao"].as<const char *>(), sizeof(feat.fIcao)); for(char *c = feat.fIcao; *c; c++) *c = toupper(*c); }
     flag(f, "sweep", feat.fSweep); flag(f, "vectors", feat.fVectors); flag(f, "callsign", feat.fCallsign); flag(f, "altitude", feat.fAltitude);
     flag(f, "type", feat.fType); flag(f, "ground", feat.fGround); flag(f, "rings", feat.fRings);
+    flag(f, "route", feat.fRoute);
     num(f, "icon", feat.fIcon, 0, 1); num(f, "colorBy", feat.fColorBy, 0, 3); num(f, "look", feat.fLook, 0, 1); num(f, "types", feat.fTypes, 0, 0x7F);
     num(f, "size", feat.fSize, 0, 3);
     if(f["color"].is<const char *>()) { const char *c = f["color"]; if(c[0] == '#' && strlen(c) == 7) feat.fColor = strtoul(c + 1, nullptr, 16) & 0xFFFFFF; }

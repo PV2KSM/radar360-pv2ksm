@@ -2,6 +2,7 @@
 #include <math.h>
 #include "Gfx.h"
 #include "Config.h"
+#include "Auth.h"
 #include "Feat.h"
 #include "Lang.h"
 #include "Net.h"
@@ -101,6 +102,34 @@ bool uiScreenEnabled(uint8_t id)
   }
 }
 
+// ---- Rotina: so as telas escolhidas para o horario ----
+int uiRoutineNow()
+{
+  if(!feat.rtOn || !feat.rtCount || !netTimeValid()) return -1;
+  static time_t at = 0; static uint32_t gen = 0; static int last = -1;   // no maximo uma conta por segundo
+  const time_t now = time(nullptr);
+  if(now == at && gen == featGen) return last;
+  struct tm t; localtime_r(&now, &t);
+  const int m = t.tm_hour * 60 + t.tm_min;
+  int r = -1;
+  for(int i = 0; i < feat.rtCount && r < 0; i++)
+  {
+    const auto &p = feat.rt[i];
+    const bool in = p.from == p.to ? true : p.from < p.to ? (m >= p.from && m < p.to) : (m >= p.from || m < p.to);
+    if(!in) continue;
+    for(int k = 0; k < SCR_COUNT; k++) if((p.screens >> k & 1) && uiScreenEnabled(k)) { r = i; break; }   // sem nenhuma tela ligada: nao vale
+  }
+  at = now; gen = featGen; last = r;
+  return r;
+}
+
+bool uiScreenActive(uint8_t id)
+{
+  if(!uiScreenEnabled(id)) return false;
+  const int r = uiRoutineNow();
+  return r < 0 || (feat.rt[r].screens >> id & 1);
+}
+
 static bool setupScreen()
 {
   return !netConnected() && netApActive() && (netSetupMode() || !configHasWifi());
@@ -181,7 +210,7 @@ static void next()
   {
     pos = (pos + 1) % SCR_COUNT;
     id = feat.order[pos];
-    if(uiScreenEnabled(id)) break;
+    if(uiScreenActive(id)) break;
   }
   go(id);
 }
@@ -194,7 +223,7 @@ static void prev()
   {
     pos = (pos + SCR_COUNT - 1) % SCR_COUNT;
     id = feat.order[pos];
-    if(uiScreenEnabled(id)) break;
+    if(uiScreenActive(id)) break;
   }
   go(id);
 }
@@ -239,7 +268,7 @@ static void pageDots()
 {
   if(fullArt(current)) return;
   int n = 0, pos = 0;
-  for(int k = 0; k < SCR_COUNT; k++) { const uint8_t i = feat.order[k]; if(uiScreenEnabled(i)) { if(i == current) pos = n; n++; } }
+  for(int k = 0; k < SCR_COUNT; k++) { const uint8_t i = feat.order[k]; if(uiScreenActive(i)) { if(i == current) pos = n; n++; } }
   if(n < 2) return;
   const bool overImage = false;
   // Bolinhas ao longo da curva da borda redonda (nao mais numa linha reta): acompanham o circulo da tela,
@@ -378,6 +407,31 @@ static void drawQr()
   gfxQrPage(data, title, line);
 }
 
+// ---- Senha nova: codigo para digitar no painel (botao apertado por 10 s na tela Rede ou no QR) ----
+static const uint32_t CODE_HOLD_MS = 10000, CODE_HINT_MS = 2500;
+static bool codeOpen = false;
+static uint32_t codeHold = 0;   // tempo do botao apertado (0 = nao vale aqui)
+
+static void drawCode()
+{
+  char c[8]; uint32_t left = 0;
+  if(!authCodeText(c, sizeof(c), &left)) { codeOpen = false; dirty = true; return; }
+  codeDraw(c, left);
+}
+
+static void codeTick()
+{
+  const uint32_t held = buttonHeldMs();
+  static bool done = false;
+  if(!held) done = false;
+  const bool here = held && !done && !codeOpen && otaPct < 0 && screenOn && !turboTestUntil && (current == SCR_NETWORK || qrOpen || setupScreen());
+  const uint32_t was = codeHold;
+  codeHold = here && held >= CODE_HINT_MS ? held : 0;
+  if(codeHold || was) { dirty = true; lastActivity = millis(); }
+  if(codeHold >= CODE_HOLD_MS) { authCodeNew(); codeOpen = true; codeHold = 0; done = true; }
+  if(codeOpen) { lastActivity = millis(); char c[8]; uint32_t l; if(!authCodeText(c, sizeof(c), &l)) { codeOpen = false; dirty = true; } }
+}
+
 static volatile uint32_t otaFrames = 0;
 uint32_t uiOtaFrames() { return otaFrames; }
 
@@ -454,6 +508,7 @@ static void drawTurboTest()
 static void handleButton(ButtonEvent e)
 {
   lastActivity = millis();
+  if(codeOpen && e != BTN_POWER) { if(screenOn) { authCodeCancel(); codeOpen = false; dirty = true; return; } }
   if(e == BTN_POWER) { screenOn = !screenOn; applyBrightness(true); dirty = true; return; }
   if(!screenOn) { screenOn = true; applyBrightness(true); dirty = true; return; }   // qualquer toque acende
   const uint8_t cur = current;
@@ -513,8 +568,10 @@ static void handleButton(ButtonEvent e)
 
 static uint32_t frameInterval()
 {
+  if(codeHold) return 60;
   if(qrOpen || otaPct >= 0) return 0;
   if(turboTestUntil) return 40;
+  if(codeOpen) return 0;
   if(transRunning()) return 20;
   if(buttonHoldPct()) return 30;
   switch(current)
@@ -602,11 +659,20 @@ void uiTick()
   if(now - lastBrightCheck > 5000) { lastBrightCheck = now; applyBrightness(false); }
 
   // Virada do ano (ou a demonstracao): volta para o relogio e fica nele
-  if(!qrOpen && otaPct < 0 && clockCalls()) { if(current != SCR_CLOCK) go(SCR_CLOCK); lastActivity = now; }
+  if(!qrOpen && !codeOpen && otaPct < 0 && clockCalls()) { if(current != SCR_CLOCK) go(SCR_CLOCK); lastActivity = now; }
   if(current != SCR_CLOCK) { static uint32_t trimAt = 0; if(now - trimAt > 5000) { trimAt = now; artTrim(); } }   // relogio animado fora da tela: devolve a memoria
 
   // Troca automatica de tela (pausada nos detalhes de voo e QR)
-  if(cfg.cycleSecs && !cyclePaused && !qrOpen && otaPct < 0 && !flightsInDetail() && now - lastActivity >= cfg.cycleSecs * 1000UL)
+  codeTick();
+  // Rotina: na virada do periodo sai da tela que nao faz parte dele (se ninguem estiver mexendo)
+  if(!qrOpen && !codeOpen && otaPct < 0 && !setupScreen())
+  {
+    static int rt = -2;
+    static uint32_t rtGen = 0;
+    const int r = uiRoutineNow();
+    if((r != rt || rtGen != featGen) && now - lastActivity >= 20000) { rt = r; rtGen = featGen; if(!uiScreenActive(current)) next(); }
+  }
+  if(cfg.cycleSecs && !cyclePaused && !qrOpen && !codeOpen && otaPct < 0 && !flightsInDetail() && now - lastActivity >= cfg.cycleSecs * 1000UL)
   {
     lastActivity = now;
     next();
@@ -636,6 +702,7 @@ void uiTick()
   const uint32_t drawT0 = micros();
   if(pct >= 0) drawOta(pct);
   else if(turboTestUntil) drawTurboTest();
+  else if(codeOpen) drawCode();
   else if(setupScreen() && !qrOpen) drawQr();
   else if(qrOpen) drawQr();
   else
@@ -666,7 +733,8 @@ void uiTick()
     gfxArc(CX, CY, 172, 177, 0, 359.99f, 0x000000u, 120);
     gfxArc(CX, CY, 172.5f, 176.5f, 0, hp * 3.6f, 0xFFFFFFu, 255);
   }
-  if(msgUntil && pct < 0) drawMessage();
+  if(codeHold && pct < 0) codeHintDraw(codeHold, CODE_HOLD_MS);
+  if(msgUntil && pct < 0 && !codeOpen) drawMessage();
   applyTransition();
   const float drawMs = (micros() - drawT0) / 1000.0f;
   // a media por tela ignora a transicao (mistura de dois quadros) e o 1o quadro (pode decodificar o fundo)

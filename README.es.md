@@ -21,7 +21,7 @@ Un compañero de escritorio: radar de vuelos en vivo, radar de lluvia animado, c
 
 ## Qué hace
 
-- **Radar de vuelos en vivo (ADS-B)**: aviones a tu alrededor en un mapa real, con vuelo, modelo y altitud. Mantén el botón para abrir la ficha del avión, con la **ruta (origen → destino)**. Céntralo en tu ciudad o en cualquier aeropuerto.
+- **Radar de vuelos en vivo (ADS-B)**: aviones a tu alrededor en un mapa real, con vuelo, modelo y altitud. Mantén el botón para abrir la ficha del avión, con la **ruta (origen → destino)**, o muestra la ruta en el propio mapa (`MAD>BCN`). Céntralo en tu ciudad o en cualquier aeropuerto.
 - **Radar de lluvia animado**: RainViewer sobre el mapa, con la temperatura y avisos como "lluvia en 15 min".
 - **Clima**: ahora, próximas horas y próximos días (Open-Meteo), sobre una foto que sigue el tiempo. **°C o °F**; viento en km/h, mph, m/s o nudos.
 - **Relojes animados**: Año Nuevo con fuegos, la Tierra girando, agujero negro, aurora, hoguera, válvulas Nixie, paletas de aeropuerto y engranajes. Además, el Cielo con foto del tiempo, el cronógrafo, el pueblo de Navidad y los clásicos.
@@ -74,10 +74,10 @@ La pantalla **no** es táctil.
 
 **La primera vez: por cable USB-TTL, con soldadura.** El USB-C de esta placa solo alimenta. El paso a paso está en la [guía de grabación](docs/HARDWARE.es.md).
 
-**Después: sin cables.** En el panel web, en **Mantenimiento**:
+**Después: sin cables.** En el panel web, en **Actualizar**:
 
-1. Envía `radar360-vX.Y.Z-ota.bin` en **Actualizar** y espera a que reinicie.
-2. Si la versión trae un `radar360-pack-vN.bin` (fotos, esferas, animaciones y fuentes), envíalo en **Paquete visual**. La 0.25 necesita el **paquete v4**; sin él, los relojes nuevos muestran solo la hora sobre un fondo liso.
+1. Elige `radar360-vX.Y.Z-ota.bin` y espera a que reinicie.
+2. Si la versión trae un `radar360-pack-vN.bin` (fotos, esferas, animaciones y fuentes), elígelo también, junto o por separado. Desde la 0.25 hace falta el **paquete v4**; sin él, los relojes animados muestran solo la hora sobre un fondo liso.
 
 La configuración se conserva. Si algo sale mal, mantén el botón ~5 s al encender para abrir el **modo de recuperación**.
 
@@ -91,6 +91,10 @@ La configuración se conserva. Si algo sale mal, mantén el botón ~5 s al encen
 ## Panel web
 
 ![El panel web](docs/images/panel.png)
+
+<img src="docs/images/panel_phone.png" alt="El panel en el móvil: entrada, inicio, pantallas y ajustes del reloj">
+
+Cuatro páginas: **Inicio** (imagen en vivo, controles, tiempo y el vuelo más cercano), **Pantallas** (encender, arrastrar para cambiar el orden y personalizar), **Ajustes** (con búsqueda) y **Actualizar**. ¿Olvidaste la contraseña? Mantén el botón del aparato 10 s en la pantalla Red (o en el reloj): aparece un código para crear otra.
 
 **Cada opción explicada: [guía de configuración](docs/SETTINGS.es.md).**
 

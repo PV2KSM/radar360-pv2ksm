@@ -1,5 +1,6 @@
 #include "Web.h"
 #include "Config.h"
+#include "Auth.h"
 #include "Lang.h"
 #include "Net.h"
 #include "Ui.h"
@@ -9,10 +10,12 @@
 #include "BootCtl.h"
 #include <esp_rom_crc.h>
 #include "WebPage.h"
+#include "WebArt.h"
 #include "Feat.h"
 #include "Photos.h"
 #include "MapImg.h"
 #include "Flights.h"
+#include "Weather.h"
 #include "News.h"
 #include "Crash.h"
 #include "Airports.h"
@@ -32,11 +35,38 @@ static AsyncWebServer server(80);
 static volatile uint32_t rebootAt = 0;
 static const char *REALM = "Radar360";
 
-// ---- Autenticacao (Digest) ----
+// ---- Autenticacao ----
+// Navegador: sessao em cookie, criada em /login. Programas (curl, Home Assistant...): Digest, como antes.
+static const String &cookieOf(AsyncWebServerRequest *req) { return req->header("Cookie"); }
+static bool browser(AsyncWebServerRequest *req) { return req->header("User-Agent").indexOf("Mozilla") >= 0; }
+static bool allowed(AsyncWebServerRequest *req)
+{
+  if(authCookie(cookieOf(req))) return true;
+  return !browser(req) && req->authenticate(cfg.webUser, cfg.webPass, REALM);   // navegador que ainda manda a senha da versao antiga passa pela pagina nova
+}
+
+// Resposta para quem nao entrou: sem o cabecalho que faz o navegador abrir a caixa de senha
+static void deny(AsyncWebServerRequest *req)
+{
+  if(!browser(req)) { req->requestAuthentication(REALM, true); return; }
+  AsyncWebServerResponse *r = req->beginResponse(401, "application/json", "{\"ok\":false,\"login\":true}");
+  r->addHeader("Cache-Control", "no-store");
+  req->send(r);
+}
+
 static bool authed(AsyncWebServerRequest *req)
 {
-  if(req->authenticate(cfg.webUser, cfg.webPass, REALM)) return true;
-  req->requestAuthentication(REALM, true);
+  if(allowed(req)) return true;
+  deny(req);
+  return false;
+}
+
+// Paginas: quem nao entrou vai para /login e volta depois
+static bool authedPage(AsyncWebServerRequest *req)
+{
+  if(allowed(req)) return true;
+  if(browser(req)) { req->redirect(req->url() == "/control" ? "/login?to=control" : "/login"); return false; }
+  deny(req);
   return false;
 }
 
@@ -114,6 +144,7 @@ static void handleStatus(AsyncWebServerRequest *req)
   d["screen"] = uiCurrent();
   d["screenName"] = uiScreenName(uiCurrent());
   d["screenOn"] = uiScreenOn();
+  d["routine"] = uiRoutineNow(); d["paused"] = uiCyclePaused();
   { StateGuard g; const uint8_t cs = clockStyle(); d["clockStyle"] = cs; d["clockAuto"] = cs != feat.cStyle; }
   d["brightness"] = uiBrightnessNow();
   d["resetReason"] = resetReasonText();
@@ -123,6 +154,7 @@ static void handleStatus(AsyncWebServerRequest *req)
   d["stackLoop"] = crashStackFreeLoop();
   d["stackWorker"] = crashStackFreeWorker();
   d["defaultPassword"] = configDefaultPassword();
+  d["sessions"] = authCount();
   d["safeMode"] = crashSafeMode();
   d["cpuNow"] = getCpuFrequencyMhz();
   {
@@ -158,6 +190,29 @@ static void handleStatus(AsyncWebServerRequest *req)
   sendJson(req, d);
 }
 
+// Resumo do Inicio: tempo e voo mais perto
+static void handleHome(AsyncWebServerRequest *req)
+{
+  if(!authed(req)) return;
+  JsonDocument d; d["ok"] = true;
+  WxNow n;
+  if(weatherNow(&n))
+  {
+    JsonObject w = d["wx"].to<JsonObject>();
+    auto deg = [](float c) { return (int)lroundf(feat.uTemp ? c * 1.8f + 32 : c); };
+    w["temp"] = deg(n.temp); w["max"] = deg(n.tmax); w["min"] = deg(n.tmin); w["rain"] = n.rainProb;
+    w["text"] = weatherCondition(n.code); w["day"] = n.day; w["code"] = n.code; w["place"] = weatherPlace();
+    char a[48], b[64]; if(weatherAlert(a, sizeof(a), b, sizeof(b))) { w["alert"] = a; w["more"] = b; }
+  }
+  FlightHome f;
+  if(flightsHome(&f))
+  {
+    JsonObject o = d["fl"].to<JsonObject>();
+    o["call"] = f.call; o["type"] = f.type; o["alt"] = f.alt; o["dist"] = f.dist; o["from"] = f.from; o["to"] = f.to;
+  }
+  sendJson(req, d);
+}
+
 // Estado curto para o /control (consultado a cada 2 s)
 static void handleCtl(AsyncWebServerRequest *req)
 {
@@ -171,7 +226,7 @@ static void handleCtl(AsyncWebServerRequest *req)
   d["cycle"] = cfg.cycleSecs > 0;
   d["detail"] = flightsInDetail();
   d["flights"] = flightsCount();
-  d["host"] = cfg.host;
+  d["host"] = cfg.host; d["lang"] = cfg.lang;
   JsonArray s = d["screens"].to<JsonArray>();
   for(int k = 0; k < SCR_COUNT; k++)
   {
@@ -338,7 +393,69 @@ static void handlePassword(AsyncWebServerRequest *req, JsonVariant &json)
   strlcpy(cfg.webUser, user, sizeof(cfg.webUser));
   strlcpy(cfg.webPass, pass, sizeof(cfg.webPass));
   configSave();
-  sendOk(req, T("Password changed. Log in again with the new credentials.","Senha alterada. Entre de novo com os novos dados.","Contraseña cambiada. Entra de nuevo con los nuevos datos."));
+  authCloseOthers(cookieOf(req));
+  sendOk(req, T("Password changed. Other devices have to sign in again.","Senha alterada. Os outros aparelhos precisam entrar de novo.","Contraseña cambiada. Los otros dispositivos tienen que entrar de nuevo."));
+}
+
+// ---- Entrar, sair e senha nova pelo codigo do botao ----
+static void sendSession(AsyncWebServerRequest *req, const String &token, bool keep)
+{
+  AsyncWebServerResponse *r = req->beginResponse(200, "application/json", "{\"ok\":true}");
+  r->addHeader("Set-Cookie", "r360=" + token + "; Path=/; HttpOnly; SameSite=Lax" + (keep ? "; Max-Age=31536000" : ""));
+  r->addHeader("Cache-Control", "no-store");
+  req->send(r);
+}
+
+static void handleLoginGet(AsyncWebServerRequest *req)
+{
+  JsonDocument d;
+  d["ok"] = true; d["nonce"] = authNonce(); d["lang"] = cfg.lang; d["wait"] = authWaitSecs();
+  d["first"] = configDefaultPassword();   // senha de fabrica: a pagina lembra qual e
+  sendJson(req, d);
+}
+
+static void sendWait(AsyncWebServerRequest *req)
+{
+  char b[96]; snprintf(b, sizeof(b), T("Too many attempts. Wait %lu seconds.","Muitas tentativas. Espere %lu segundos.","Demasiados intentos. Espera %lu segundos."), (unsigned long)authWaitSecs());
+  sendErr(req, b, 429);
+}
+
+static void handleLogin(AsyncWebServerRequest *req, JsonVariant &json)
+{
+  if(authWaitSecs()) return sendWait(req);
+  const bool keep = json["keep"] | false;
+  String t; { StateGuard guard; t = authLogin(json["user"] | "", json["nonce"] | "", json["resp"] | "", keep); }
+  if(t.length()) return sendSession(req, t, keep);
+  if(authWaitSecs()) return sendWait(req);
+  sendErr(req, T("Wrong user or password","Usuário ou senha errados","Usuario o contraseña incorrectos"), 403);
+}
+
+static void handleLogout(AsyncWebServerRequest *req, JsonVariant &json)
+{
+  if(!authed(req)) return;
+  if(json["all"] | false) authCloseOthers("");
+  else authClose(cookieOf(req));
+  AsyncWebServerResponse *r = req->beginResponse(200, "application/json", "{\"ok\":true}");
+  r->addHeader("Set-Cookie", "r360=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+  req->send(r);
+}
+
+static void handleReset(AsyncWebServerRequest *req, JsonVariant &json)
+{
+  const char *pass = json["pass"] | "";
+  if(strlen(pass) < 6 || strlen(pass) > 32) return sendErr(req, T("Password must be 6 to 32 characters","Senha deve ter de 6 a 32 caracteres","La contraseña debe tener de 6 a 32 caracteres"));
+  const int c = authCodeCheck(json["code"] | "");
+  if(c < 0) return sendErr(req, T("There is no valid code. Hold the button on the device for 10 seconds to get a new one.","Não há código valendo. Segure o botão do aparelho por 10 segundos para ter um novo.","No hay ningún código válido. Mantén pulsado el botón del aparato 10 segundos para tener uno nuevo."), 403);
+  if(c == 0) return sendErr(req, T("Wrong code","Código errado","Código incorrecto"), 403);
+  {
+    StateGuard guard;
+    strlcpy(cfg.webPass, pass, sizeof(cfg.webPass));
+    configSave();
+    authCloseOthers("");
+  }
+  uiPostMessage(T("New password saved","Senha nova salva","Contraseña nueva guardada"), 4000);
+  const bool keep = json["keep"] | false;
+  sendSession(req, authOpen(keep), keep);
 }
 
 // ---- Copia de seguranca das configuracoes ----
@@ -379,6 +496,7 @@ static void handleImport(AsyncWebServerRequest *req, JsonVariant &json)
     const char *u = c["webUser"] | "", *p = c["webPass"] | "";
     if(strlen(u) >= 1 && strlen(u) <= 16 && strlen(p) >= 6 && strlen(p) <= 32) { strlcpy(cfg.webUser, u, sizeof(cfg.webUser)); strlcpy(cfg.webPass, p, sizeof(cfg.webPass)); }
     configSave();
+    if(strlen(p)) authCloseOthers(cookieOf(req));
   }
   JsonObjectConst f = json["features"];
   if(!f.isNull()) { featFromJson(f); featSave(); }
@@ -473,7 +591,7 @@ static void otaUpload(AsyncWebServerRequest *req, const String &filename, size_t
 {
   if(index == 0)
   {
-    otaAuthed = req->authenticate(cfg.webUser, cfg.webPass, REALM);
+    otaAuthed = allowed(req);
     otaFailed = false; otaOurs = false; otaError[0] = 0; otaDone = 0; lastPct = -1;
     otaTotal = req->contentLength();
     if(!otaAuthed) return;
@@ -523,7 +641,7 @@ static void otaUpload(AsyncWebServerRequest *req, const String &filename, size_t
 
 static void otaDoneHandler(AsyncWebServerRequest *req)
 {
-  if(!otaAuthed) { req->requestAuthentication(REALM, true); return; }
+  if(!otaAuthed) { deny(req); return; }
   if(otaFailed || !Update.isFinished())
   {
     uiSetOtaProgress(-1);
@@ -546,7 +664,7 @@ static void packUpload(AsyncWebServerRequest *req, const String &filename, size_
   const esp_partition_t *part = packPartition();
   if(index == 0)
   {
-    pkAuthed = req->authenticate(cfg.webUser, cfg.webPass, REALM);
+    pkAuthed = allowed(req);
     pkFailed = false; pkError[0] = 0; pkDone = 0; pkErased = 0; pkTotal = req->contentLength();
     if(!pkAuthed) return;
     if(!part) { pkFailed = true; strlcpy(pkError, T("This device has no package partition (flash v0.16 over the cable)","Este aparelho não tem a partição do pacote (grave a v0.16 pelo cabo)","Este aparato no tiene la partición del paquete (graba la v0.16 por cable)"), sizeof(pkError)); return; }
@@ -602,7 +720,7 @@ static void packUpload(AsyncWebServerRequest *req, const String &filename, size_
 
 static void packDoneHandler(AsyncWebServerRequest *req)
 {
-  if(!pkAuthed) { req->requestAuthentication(REALM, true); return; }
+  if(!pkAuthed) { deny(req); return; }
   if(pkFailed || !pkDone)
   {
     if(pkErased) { scheduleReboot(4000); String m = String(pkError[0] ? pkError : T("Incomplete upload","Envio incompleto","Envío incompleto")) + T(". Restarting without the package; send it again.",". Reiniciando sem pacote; envie de novo.",". Reiniciando sin paquete; envíalo de nuevo."); return sendErr(req, m.c_str()); }
@@ -634,6 +752,7 @@ static void handleFactory(AsyncWebServerRequest *req, JsonVariant &json)
   if(!authed(req)) return;
   if(strcmp(json["confirm"] | "", "RESET")) return sendErr(req, T("Confirmation required","Confirmação necessária","Confirmación necesaria"));
   configFactoryReset();
+  authCloseOthers("");
   scheduleReboot(1000);
   sendOk(req, T("Factory reset done. Restarting in setup mode…","Padrão de fábrica restaurado. Reiniciando no modo configuração…","Restablecido de fábrica. Reiniciando en modo configuración…"), true);
 }
@@ -715,7 +834,7 @@ static void photoUpload(AsyncWebServerRequest *req, const String &filename, size
 {
   if(index == 0)
   {
-    upAuthed = req->authenticate(cfg.webUser, cfg.webPass, REALM);
+    upAuthed = allowed(req);
     upOk = false; upErr[0] = 0; upName = filename;
     if(!upAuthed) return;
     if(!validPhotoName(filename.c_str())) { strlcpy(upErr, T("Invalid file name","Nome de arquivo inválido","Nombre de archivo inválido"), sizeof(upErr)); return; }
@@ -734,7 +853,7 @@ static void photoUpload(AsyncWebServerRequest *req, const String &filename, size
 
 static void photoUploadDone(AsyncWebServerRequest *req)
 {
-  if(!upAuthed) { req->requestAuthentication(REALM, true); return; }
+  if(!upAuthed) { deny(req); return; }
   if(!upOk) return sendErr(req, upErr[0] ? upErr : T("Incomplete upload","Envio incompleto","Envío incompleto"));
   sendOk(req, T("Photo sent","Foto enviada","Foto enviada"));
 }
@@ -768,7 +887,7 @@ static void addJson(const char *uri, ArJsonRequestHandlerFunction fn)
 void webBegin()
 {
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *req) {
-    if(!authed(req)) return;
+    if(!authedPage(req)) return;
     AsyncWebServerResponse *r = req->beginResponse(200, "text/html; charset=utf-8", WEB_INDEX_GZ, WEB_INDEX_GZ_LEN);
     r->addHeader("Content-Encoding", "gzip");
     r->addHeader("Cache-Control", "no-cache");
@@ -776,7 +895,7 @@ void webBegin()
   });
   // Controle remoto rapido (instalavel na tela de inicio do celular)
   server.on("/control", HTTP_GET, [](AsyncWebServerRequest *req) {
-    if(!authed(req)) return;
+    if(!authedPage(req)) return;
     sendBlob(req, "text/html; charset=utf-8", WEB_CONTROL_GZ, WEB_CONTROL_GZ_LEN, true, "no-cache");
   });
   // manifesto e icones sem login: o celular busca antes de saber a senha
@@ -787,6 +906,7 @@ void webBegin()
   server.on("/favicon.ico", HTTP_GET, [](AsyncWebServerRequest *req) { sendBlob(req, "image/png", WEB_ICON192, WEB_ICON192_LEN, false, "max-age=86400"); });
   server.on("/api/ctl", HTTP_GET, handleCtl);
   server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/home", HTTP_GET, handleHome);
   server.on("/api/config", HTTP_GET, handleGetConfig);
   server.on("/api/export", HTTP_GET, handleExport);
   server.on("/api/wifi/scan", HTTP_GET, handleScanGet);
@@ -799,6 +919,16 @@ void webBegin()
   server.on("/api/recovery", HTTP_POST, handleRecovery);
   addJson("/api/config", handlePostConfig);
   addJson("/api/password", handlePassword);
+  server.on("/login", HTTP_GET, [](AsyncWebServerRequest *req) {
+    if(allowed(req)) { req->redirect("/"); return; }
+    sendBlob(req, "text/html; charset=utf-8", WEB_LOGIN_GZ, WEB_LOGIN_GZ_LEN, true, "no-cache");
+  });
+  server.on("/api/login", HTTP_GET, handleLoginGet);
+  addJson("/api/login", handleLogin);
+  addJson("/api/logout", handleLogout);
+  addJson("/api/reset", handleReset);
+  // Imagens e letras do painel: iguais em todos os aparelhos, sem dado nenhum, entao ficam sem login
+  for(const auto &a : WEB_ART) server.on(a.path, HTTP_GET, [&a](AsyncWebServerRequest *req) { sendBlob(req, a.type, a.data, a.len, false, "public, max-age=31536000, immutable"); });
   {
     auto *h = new AsyncCallbackJsonWebHandler("/api/import", handleImport);
     h->setMethod(HTTP_POST);

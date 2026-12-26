@@ -40,6 +40,8 @@ uint8_t buttonHoldPct()
   return (uint8_t)min((uint32_t)100, (t - 180) * 100 / (LONG_MS - 180));
 }
 
+uint32_t buttonHeldMs() { return stable ? max((uint32_t)1, (uint32_t)(millis() - pressedAt)) : 0; }
+
 ButtonEvent buttonPoll()
 {
   const uint32_t now = millis();

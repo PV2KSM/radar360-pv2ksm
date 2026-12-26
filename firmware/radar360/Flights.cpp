@@ -54,13 +54,30 @@ static char selHex[8] = "";
 static volatile bool opened = false;
 
 // Rota (adsbdb)
-struct Route { char call[10]; char from[8], to[8], fromCity[28], toCity[28], airline[32]; float fLat, fLon, tLat, tLon; bool ok, pos; uint32_t at; };
-static Route routes[8];
-static int routeNext = 0;
-static char routeWanted[10] = "";
+struct Route { char call[10]; char from[8], to[8], fromCity[28], toCity[28], airline[32]; float fLat, fLon, tLat, tLon; bool ok, pos, fail; uint32_t at; };
+#define ROUTES 48
+static Route *routes = nullptr;        // PSRAM: rotas ja consultadas (as do mapa e as da ficha)
+static uint32_t routeBgAt = 0;         // rota para o mapa: uma consulta por vez, sem pressa
+static char routeWanted[10] = "", routeHome[10] = "";
 
 static void lock() { xSemaphoreTake(mtx, portMAX_DELAY); }
 static void unlock() { xSemaphoreGive(mtx); }
+
+static Route *routeFind(const char *call)   // com a trava fechada
+{
+  if(routes && call[0]) for(int i = 0; i < ROUTES; i++) if(!strcmp(routes[i].call, call)) return &routes[i];
+  return nullptr;
+}
+// Vale 6 h (o mesmo numero de voo faz outra rota no dia seguinte); consulta que falhou tenta de novo em 5 min
+static bool routeFresh(const Route *r) { return r && millis() - r->at < (r->fail ? 300000UL : 6 * 3600000UL); }
+// "GRU>CNF" para o rotulo do mapa; vazio se nao sabe
+static void routeLabel(const Plane &p, char *b, size_t n)
+{
+  b[0] = 0;
+  if(!feat.fRoute) return;
+  const Route *r = routeFind(p.call);
+  if(r && r->ok) snprintf(b, n, "%s>%s", r->from, r->to);
+}
 
 // ---- Nomes de modelos (codigos ICAO mais comuns) ----
 struct TypeName { const char *code, *name; };
@@ -320,7 +337,9 @@ static void fetchRoute(const char *call)
   char url[96]; snprintf(url, sizeof(url), "https://api.adsbdb.com/v0/callsign/%s", call);
   HttpBuf buf; char err[40];
   Route r; memset(&r, 0, sizeof(r)); strlcpy(r.call, call, sizeof(r.call)); r.at = millis();
-  if(httpGet(url, buf, 16 * 1024, err, sizeof(err), "application/json") == 200)
+  const int st = httpGet(url, buf, 16 * 1024, err, sizeof(err), "application/json");
+  r.fail = st != 200 && st != 404;   // 404 = voo sem rota conhecida: nao adianta insistir
+  if(st == 200)
   {
     JsonDocument doc;
     if(!deserializeJson(doc, buf.str(), buf.len))
@@ -328,8 +347,9 @@ static void fetchRoute(const char *call)
       JsonObjectConst fr = doc["response"]["flightroute"];
       if(!fr.isNull())
       {
-        strlcpy(r.from, fr["origin"]["iata_code"] | "", sizeof(r.from));
-        strlcpy(r.to, fr["destination"]["iata_code"] | "", sizeof(r.to));
+        const char *a = fr["origin"]["iata_code"] | "", *b = fr["destination"]["iata_code"] | "";   // campo sem IATA: usa o ICAO
+        strlcpy(r.from, a[0] ? a : fr["origin"]["icao_code"] | "", sizeof(r.from));
+        strlcpy(r.to, b[0] ? b : fr["destination"]["icao_code"] | "", sizeof(r.to));
         strlcpy(r.fromCity, fr["origin"]["municipality"] | "", sizeof(r.fromCity));
         strlcpy(r.toCity, fr["destination"]["municipality"] | "", sizeof(r.toCity));
         strlcpy(r.airline, fr["airline"]["name"] | "", sizeof(r.airline));
@@ -341,7 +361,15 @@ static void fetchRoute(const char *call)
     }
   }
   buf.release();
-  lock(); routes[routeNext] = r; routeNext = (routeNext + 1) % 8; unlock();
+  lock();
+  if(!routes) routes = (Route *)heap_caps_calloc(ROUTES, sizeof(Route), MALLOC_CAP_SPIRAM);
+  if(routes)
+  {
+    Route *to = routeFind(r.call);
+    if(!to) { to = routes; for(int i = 0; i < ROUTES && to->call[0]; i++) if(!routes[i].call[0] || millis() - routes[i].at > millis() - to->at) to = &routes[i]; }   // livre ou a mais antiga
+    *to = r;
+  }
+  unlock();
 }
 
 static void buildMap()
@@ -415,6 +443,25 @@ bool flightsNearest(char *a, size_t na, char *b, size_t nb)
   return ok;
 }
 
+// Voo mais perto para o Inicio do painel
+bool flightsHome(FlightHome *o)
+{
+  nearAskAt = millis() | 1;
+  if(!lastFetch || millis() - lastFetch > 150000) return false;
+  memset(o, 0, sizeof(*o));
+  lock();
+  for(int i = 0; i < planeCount && !o->call[0]; i++)
+  {
+    const Plane &p = planes[i]; if(!p.call[0] || p.alt < 0) continue;
+    strlcpy(o->call, p.call, sizeof(o->call)); strlcpy(o->type, p.type[0] ? typeName(p.type) : "", sizeof(o->type));
+    fmtAlt(o->alt, sizeof(o->alt), p.alt); fmtDist(o->dist, sizeof(o->dist), p.distKm);
+    if(const Route *r = routeFind(p.call)) if(r->ok) { strlcpy(o->from, r->from, sizeof(o->from)); strlcpy(o->to, r->to, sizeof(o->to)); }
+    if(!routeFresh(routeFind(p.call))) strlcpy(routeHome, p.call, sizeof(routeHome));
+  }
+  unlock();
+  return o->call[0];
+}
+
 void flightsWork()
 {
   if(!netConnected()) return;
@@ -422,6 +469,7 @@ void flightsWork()
   {
     // o relogio de palhetas mostra o voo mais perto: so a lista, uma vez por minuto
     if(nearAskAt && millis() - nearAskAt < 30000 && (!lastFetch || millis() - lastFetch >= 60000)) { lastFetch = millis() | 1; fetchFlights(); }
+    if(routeHome[0]) { char c[10]; lock(); strlcpy(c, routeHome, sizeof(c)); routeHome[0] = 0; unlock(); fetchRoute(c); }
     return;
   }
   bool viewChanged = false;
@@ -447,6 +495,20 @@ void flightsWork()
     char c[10]; lock(); strlcpy(c, routeWanted, sizeof(c)); routeWanted[0] = 0; unlock();
     fetchRoute(c);
   }
+  else if(feat.fRoute && millis() - routeBgAt > 1500)   // rotas do mapa: do aviao mais perto para o mais longe
+  {
+    char c[10] = "";
+    lock();
+    for(int i = 0; i < planeCount && !c[0]; i++)
+    {
+      const Plane &p = planes[i]; const char *n = p.call;
+      if(p.distKm > feat.fRadiusKm || !(isalpha(n[0]) && isalpha(n[1]) && isalpha(n[2]) && isdigit(n[3]))) continue;   // so voo de empresa (TAM3204) tem rota
+      if(!routeFresh(routeFind(n))) strlcpy(c, n, sizeof(c));
+    }
+    unlock();
+    if(c[0]) fetchRoute(c);
+    routeBgAt = millis();
+  }
 }
 
 void flightsOpen() { opened = true; if(!lastFetch) strlcpy(status, netConnected() ? T("Searching planes…","Buscando aviões…","Buscando aviones…") : T("No internet","Sem internet","Sin internet"), sizeof(status)); }
@@ -466,7 +528,7 @@ static int indexOfSel()
 static void requestRoute(const Plane &p)
 {
   if(!p.call[0]) return;
-  for(const auto &r : routes) if(!strcmp(r.call, p.call) && millis() - r.at < 30 * 60000UL) return;
+  if(routeFresh(routeFind(p.call))) return;
   strlcpy(routeWanted, p.call, sizeof(routeWanted));
 }
 
@@ -554,6 +616,10 @@ static void drawRadar()
   const float kmPerPx = feat.fRadiusKm / (float)R_PX;
   const uint32_t ringCol = bright ? 0x2E6E62u : haveMap ? 0x3FA08Cu : C_RING2;
   const uint32_t labelCol = bright ? 0x0B1716u : C_TEXT;
+  const char *centerLabel = nullptr; double dl, dn; featFlightsCenter(dl, dn, &centerLabel);
+  struct Box { int x0, y0, x1, y1; } boxes[MAX_PLANES * 2 + 6]; int nb = 0;   // lugares ja ocupados por texto
+  boxes[nb++] = {CX - 100, 306, CX + 100, LCD_H};
+  if(centerLabel) boxes[nb++] = {CX - 50, 28, CX + 50, 56};
   if(feat.fRings)
   {
     for(int k = 1; k <= 3; k++)
@@ -561,7 +627,9 @@ static void drawRadar()
       const int r = R_PX * k / 3;
       canvas.drawCircle(CX, CY, r, ringCol);
       char b[16]; fmtDist(b, sizeof(b), feat.fRadiusKm * k / 3.0f);
+      if(k == 3 && centerLabel) continue;   // o nome do aeroporto fica ali
       gfxText(b, CX + 4, CY - r + 10, FontSmall, bright ? 0x1F5A50u : haveMap ? 0x9FE8D8u : C_MUTED, middle_left);
+      boxes[nb++] = {CX + 4, CY - r + 2, CX + 4 + gfxTextWidth(b, FontSmall), CY - r + 18};
     }
     canvas.drawFastHLine(CX - R_PX, CY, 2 * R_PX, ringCol);
     canvas.drawFastVLine(CX, CY - R_PX, 2 * R_PX, ringCol);
@@ -588,7 +656,12 @@ static void drawRadar()
   const int lineH = canvas.fontHeight() + 1;
   const int silPx = (int)lroundf(30 * k);
   lock();
-  struct Box { int x0, y0, x1, y1; } boxes[MAX_PLANES]; int nb = 0;
+  for(int i = 0; i < planeCount; i++)   // os rotulos nao cobrem nenhum aviao
+  {
+    const float r = planes[i].distKm / kmPerPx, a = (planes[i].brg - 90) * DEG_TO_RAD; if(r > R_PX) continue;
+    const int px = CX + cosf(a) * r, py = CY + sinf(a) * r, q = (int)(8 * k);
+    boxes[nb++] = {px - q, py - q, px + q, py + q};
+  }
   for(int i = planeCount - 1; i >= 0; i--)   // mais perto por cima
   {
     const Plane &p = planes[i];
@@ -634,23 +707,28 @@ static void drawRadar()
     }
 
     // Rotulos sem sobreposicao
-    char l1[16] = "", l2[16] = "";
+    char l1[16] = "", l2[16] = "", l3[20]; routeLabel(p, l3, sizeof(l3));
     if(feat.fCallsign) strlcpy(l1, p.call[0] ? p.call : p.hex, sizeof(l1));
     if(feat.fAltitude) fmtAlt(l2, sizeof(l2), p.alt);
     else if(feat.fType) strlcpy(l2, p.type, sizeof(l2));
-    if(!l1[0] && !l2[0]) continue;
+    if(!l1[0] && !l2[0] && !l3[0]) continue;
     gfxFont(lf);
-    const int w = max(canvas.textWidth(l1), canvas.textWidth(l2));
-    const int h = (l1[0] && l2[0]) ? 2 * lineH : lineH;
+    const int w = max(max(canvas.textWidth(l1), canvas.textWidth(l2)), canvas.textWidth(l3));
+    const int h = (!!l1[0] + !!l2[0] + !!l3[0]) * lineH;
     const int off = (int)lroundf((sil ? 16 : 11) * k);
     int lx = x + off, ly = y - h / 2;
     if(lx + w > CX + gfxRoundHalfWidth(ly + h / 2, 6)) lx = x - off - w;
-    bool clash = false;
-    for(int k = 0; k < nb; k++) if(lx < boxes[k].x1 && lx + w > boxes[k].x0 && ly < boxes[k].y1 && ly + h > boxes[k].y0) { clash = true; break; }
-    if(clash) continue;
+    auto hits = [&]() { for(int q = 0; q < nb; q++) if(lx < boxes[q].x1 && lx + w > boxes[q].x0 && ly < boxes[q].y1 && ly + h > boxes[q].y0) return true; return false; };
+    if(hits())
+    {
+      lx = lx > x ? x - off - w : x + off;   // tenta do outro lado
+      const int hw = gfxRoundHalfWidth(ly, 8), h2 = gfxRoundHalfWidth(ly + h, 8), lim = min(hw, h2);
+      if(lx < CX - lim || lx + w > CX + lim || hits()) continue;
+    }
     boxes[nb++] = {lx, ly, lx + w, ly + h};
     int ty = ly + lineH / 2;
     if(l1[0]) { gfxText(l1, lx, ty, lf, labelCol, middle_left); ty += lineH; }
+    if(l3[0]) { gfxText(l3, lx, ty, lf, bright ? 0x8A4600u : 0xFFD08Au, middle_left); ty += lineH; }
     if(l2[0]) gfxText(l2, lx, ty, lf, col, middle_left);
   }
   const int count = planeCount;
@@ -660,7 +738,6 @@ static void drawRadar()
   // Centro (sua posicao ou o aeroporto)
   canvas.fillSmoothCircle(CX, CY, 4, labelCol);
   canvas.drawCircle(CX, CY, 7, labelCol);
-  const char *centerLabel = nullptr; double dl, dn; featFlightsCenter(dl, dn, &centerLabel);
   if(centerLabel)
   {
     const int w = gfxTextWidth(centerLabel, FontSmall) + 18;
@@ -684,7 +761,7 @@ static void drawDetail()
   const Plane p = planes[i];
   const int count = planeCount;
   Route r; memset(&r, 0, sizeof(r));
-  for(const auto &x : routes) if(!strcmp(x.call, p.call)) r = x;
+  if(const Route *x = routeFind(p.call)) r = *x;
   unlock();
 
   char b[64];
@@ -840,13 +917,17 @@ static void drawHud()
     }
     else planeShape(x, y, p.track, col, 8 * k);
     if(last) { gfxArc(x, y, 18.4f * k, 19.6f * k, 0, 360, col, 235); continue; }
-    if(!feat.fCallsign && !feat.fAltitude && !feat.fType) continue;
-    char l[24] = "";
+    if(!feat.fCallsign && !feat.fAltitude && !feat.fType && !feat.fRoute) continue;
+    char l[24] = "", rt[20]; routeLabel(p, rt, sizeof(rt));
     if(feat.fCallsign) strlcpy(l, p.call[0] ? p.call : p.hex, sizeof(l));
     else if(feat.fType) strlcpy(l, p.type, sizeof(l));
-    else fmtAlt(l, sizeof(l), p.alt);
+    else if(feat.fAltitude) fmtAlt(l, sizeof(l), p.alt);
+    if(!l[0]) { strlcpy(l, rt, sizeof(l)); rt[0] = 0; }   // so a rota
     if(!l[0]) continue;
-    const int w = gfxTextWidth(l, lf), h = canvas.fontHeight(), off = (int)(14 * k) + 2;
+    // com a rota sao duas linhas; se nao couber, tenta so a primeira
+    for(int lines = rt[0] ? 2 : 1; lines; lines--)
+    {
+    const int w = max(gfxTextWidth(l, lf), lines > 1 ? gfxTextWidth(rt, lf) : 0), lh = canvas.fontHeight(), h = lh * lines, off = (int)(14 * k) + 2;
     const int ly = lroundf(y) - h / 2;
     const float lim = sqrtf(max(0.0f, 146.0f * 146 - (fabsf(y - CY) + h / 2) * (fabsf(y - CY) + h / 2)));
     int lx = x + off; if(lx + w > CX + lim) lx = x - off - w;
@@ -860,9 +941,13 @@ static void drawHud()
     if(feat.fRings && abs(lx + w / 2 - CX) < w / 2 + 20) for(int q = 1; q <= 2; q++) { const int ry = CY - R_PX * q / 3 - 9; if(ly < ry + 8 && ly + h > ry - 8) clash = true; }
     if(clash) continue;
     boxes[nb++] = {lx, ly, lx + w, ly + h};
-    gfxTextShadow(l, lx, lroundf(y), lf, ink, middle_left, bright ? 0xF2F5F7u : 0x05080Cu);
+    const uint32_t sh = bright ? 0xF2F5F7u : 0x05080Cu;
+    gfxTextShadow(l, lx, ly + lh / 2, lf, ink, middle_left, sh);
+    if(lines > 1) gfxTextShadow(rt, lx, ly + lh + lh / 2, lf, bright ? 0x8A4600u : 0xFFD08Au, middle_left, sh);
+    break;
+    }
   }
-  Plane p; const bool have = sel >= 0 && sel < planeCount; if(have) p = planes[sel];
+  Plane p; char rt[20] = ""; const bool have = sel >= 0 && sel < planeCount; if(have) { p = planes[sel]; routeLabel(p, rt, sizeof(rt)); }
   const int count = planeCount; char st[64]; strlcpy(st, status, sizeof(st));
   unlock();
 
@@ -871,7 +956,13 @@ static void drawHud()
   if(st[0]) gfxTextShadowFit(st, CX, 282, 200, FxR15, 0xFFD65Au);
   else if(have)
   {
-    gfxTextShadow(p.call[0] ? p.call : p.hex, CX, 270, FontBody, AMBER);
+    const char *nm = p.call[0] ? p.call : p.hex;
+    if(rt[0])   // numero do voo e, ao lado, de onde para onde
+    {
+      const int w1 = gfxTextWidth(nm, FontBody), w2 = gfxTextWidth(rt, FxR15), x0 = CX - (w1 + 9 + w2) / 2;
+      gfxTextShadow(nm, x0, 270, FontBody, AMBER, middle_left); gfxTextShadow(rt, x0 + w1 + 9, 271, FxR15, 0xFFFFFFu, middle_left);
+    }
+    else gfxTextShadow(nm, CX, 270, FontBody, AMBER);
     fmtAlt(a1, sizeof(a1), p.alt); fmtDist(a2, sizeof(a2), p.distKm);
     snprintf(b, sizeof(b), "%s · %s", a1, a2);
     gfxTextShadowFit(b, CX, 293, 186, FxR15, 0xFFFFFFu);
@@ -888,7 +979,7 @@ static void drawTicket()
   if(i < 0 && planeCount) { i = 0; strlcpy(selHex, planes[0].hex, sizeof(selHex)); }
   if(i < 0) { unlock(); inDetail = false; return; }
   const Plane p = planes[i];
-  Route r; memset(&r, 0, sizeof(r)); for(const auto &x : routes) if(!strcmp(x.call, p.call)) r = x;
+  Route r; memset(&r, 0, sizeof(r)); if(const Route *x = routeFind(p.call)) r = *x;
   unlock();
   uint32_t k = gfxHash(1, "ficha");
   if(!gfxLayer(k)) { gfxPhoto("sky_cloudy_day", 0x5C6E84u, 0x8496AAu, 0xC3CDD7u); gfxShade(0, 251, 0x04070Bu, 95, 226); gfxShade(251, LCD_H, 0x04070Bu, 226, 226); gfxLayerSave(k); }

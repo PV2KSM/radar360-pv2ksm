@@ -90,3 +90,34 @@ void gfxQrPage(const char *data, const char *title, const char *line)
   gfxTextFit(title, CX, 48, 210, FontBody, 0x14171Bu);
   gfxTextFit(line, CX, 304, 200, FontSmall, 0x3A4046u);
 }
+
+// ---- Senha nova: codigo para digitar no painel ----
+void codeDraw(const char *c, uint32_t left)
+{
+  canvas.fillScreen(0x140F0Cu);
+  gfxArc(CX, CY, 166, 172, 0, 359.99f, 0x3A2C22u, 255);
+  if(left) gfxArc(CX, CY, 166, 172, 0, min(359.99f, left * 1.2f), 0xF2A66Au, 255);
+  gfxText(T("New password","Senha nova","Contraseña nueva"), CX, 96, FontBody, 0xF5EFE9u);
+  for(int i = 0; i < 6 && c[i]; i++)   // dois grupos de tres, cada numero na sua casa
+  {
+    const char s[2] = {c[i], 0}; const int x = CX - 113 + i * 41 + (i > 2 ? 21 : 0);
+    gfxText(s, x, 166, FontTitle, 0xF2A66Au);
+    canvas.fillSmoothRoundRect(x - 15, 189, 30, 3, 1, 0x5A4A3Eu);
+  }
+  gfxTextFit(T("Type this code on the panel,","Digite este código no painel,","Escribe este código en el panel,"), CX, 224, 284, FontSmall, 0xC9BDB2u);
+  gfxTextFit(T("in \"Forgot my password\"","em \"Esqueci a senha\"","en \"Olvidé la contraseña\""), CX, 246, 272, FontSmall, 0xC9BDB2u);
+  char b[24]; snprintf(b, sizeof(b), "%lu:%02lu", (unsigned long)(left / 60), (unsigned long)(left % 60));
+  gfxText(b, CX, 288, FontBody, 0xF5EFE9u);
+}
+
+// Enquanto segura: diz o que vai acontecer e quanto falta
+void codeHintDraw(uint32_t held, uint32_t total)
+{
+  if(held > total) held = total;
+  char b[64]; snprintf(b, sizeof(b), T("New password in %lu s","Senha nova em %lu s","Contraseña nueva en %lu s"), (unsigned long)((total - held + 999) / 1000));
+  const int w = min(300, gfxTextWidth(b, FontBody) + 44);
+  canvas.fillSmoothRoundRect(CX - w / 2, CY - 25, w, 50, 25, 0x2B211Au);
+  canvas.drawRoundRect(CX - w / 2, CY - 25, w, 50, 25, 0xF2A66Au);
+  gfxTextFit(b, CX, CY, w - 26, FontBody, 0xF5EFE9u);
+  gfxArc(CX, CY, 172, 177, 0, 0.1f + held * 359.8f / total, 0xF2A66Au, 255);
+}
